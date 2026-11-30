@@ -57,7 +57,12 @@ Adapters report stable ids and keep the vault's allocation accounting aligned wi
 - [`MarketIdsMidnightAdapter.spec`](specs/MarketIdsMidnightAdapter.spec) checks the Midnight adapter's market list.
   It has at most `MAX_MARKETS` entries, each listed market's stored index is its position in the list, and each listed market has a non-zero stored net credit.
   These hold whatever the adapter's net credit in Midnight is.
-- [`RatesMidnightAdapter.spec`](specs/RatesMidnightAdapter.spec) checks the Midnight adapter's guardrails: buys respect `maxTtm` and `minNetBuyRate` and are rejected in forceSellable markets, and sales respect `maxNetSellRate` and `noSalesWithShortfall`, or `minForceSellPrice` in forceSellable markets.
+- [`NetCreditMidnightAdapter.spec`](specs/NetCreditMidnightAdapter.spec) checks that the adapter's net credit in Midnight never exceeds its stored net credit unless the market was force removed.
+  It follows that a market with a non-zero stored net credit is listed.
+  It assumes that the loan token and the enter gate's `admit` and `unadmit` do not reenter the adapter.
+- [`RatesMidnightAdapter.spec`](specs/RatesMidnightAdapter.spec) checks the Midnight adapter's guardrails: buys respect `maxTtm` and `minNetBuyRate` and are rejected in forceSellable markets, and sales respect `maxNetSellRate` and `shortfallAllowance`, or `minForceSellPrice` in forceSellable markets.
+- [`ForceRemoveMidnightAdapter.spec`](specs/ForceRemoveMidnightAdapter.spec) checks the Midnight adapter's force removal: a force removed market has a zero stored net credit, and buys, sales, withdrawals and force deallocations of this market revert.
+  It assumes that external calls do not reenter the adapter, which in particular requires the enter gate's `admit` and `unadmit` not to reenter it during force deallocations.
 - [`SlippageMorphoMarketV1AdapterV2.spec`](specs/SlippageMorphoMarketV1AdapterV2.spec) checks that allocation mints the adapter at least one share per deposited asset, reverting when Blue's share price is above one, and that deallocation burns exactly the shares the withdrawn assets convert to, rounded up at the market's share price.
 
 ## Caps and configuration delays
@@ -86,6 +91,7 @@ Privileged actions enforce their roles, while authorized accounts retain the ope
 - [`ForceDeallocate.spec`](specs/ForceDeallocate.spec) checks that `forceDeallocate` with zero requested assets remains callable to refresh allocation accounting, assuming the gates admit the exit, the adapter returns valid ids and changes, interest accrual is live, and the vault's accounting values are bounded.
 - [`RemoveMarketLiveness.spec`](specs/RemoveMarketLiveness.spec) checks that a liquid Morpho Blue position can be fully deallocated and removed.
   Deallocating its expected supply assets reduces that value to zero, and a zero-allocation market is removed from the adapter's active-market list.
+- [`LivenessMidnightAdapter.spec`](specs/LivenessMidnightAdapter.spec) checks that the Midnight adapter's `realAssets` doesn't revert outside of a buy or a sale, assuming Midnight's invariants that a position's pending fee is at most its credit and that its last loss factor is at most the market's.
 
 ## Gates and token transfers
 
@@ -120,7 +126,7 @@ Verification is performed according to the following modeling conventions:
 
 - loops are bounded according to each configuration file, using `loop_iter` and, where enabled, `optimistic_loop`; hashing loops are similarly modeled with `optimistic_hashing`;
 - vault-level properties summarize adapter calls with the id, cap, allocation, and liveness postconditions required by the rule, while adapter-level properties link the concrete adapters to Morpho Blue or Morpho Vault V1 (MetaMorpho) harnesses;
-- ERC-20 behavior is checked against the [`ERC20Standard`](https://github.com/morpho-org/metamorpho/blob/00da9ad27da8051bce663eeac02f3b9c0c0aa8d8/certora/dispatch/ERC20Standard.sol), [`ERC20NoRevert`](https://github.com/morpho-org/metamorpho/blob/00da9ad27da8051bce663eeac02f3b9c0c0aa8d8/certora/dispatch/ERC20NoRevert.sol), and [`ERC20USDT`](https://github.com/morpho-org/metamorpho/blob/00da9ad27da8051bce663eeac02f3b9c0c0aa8d8/certora/dispatch/ERC20USDT.sol) models.
+- ERC-20 behavior is checked against the [`ERC20Standard`](https://github.com/morpho-org/metamorpho/blob/main/certora/v1.0/dispatch/ERC20Standard.sol), [`ERC20NoRevert`](https://github.com/morpho-org/metamorpho/blob/main/certora/v1.0/dispatch/ERC20NoRevert.sol), and [`ERC20USDT`](https://github.com/morpho-org/metamorpho/blob/main/certora/v1.0/dispatch/ERC20USDT.sol) models.
   These cover standard reverting tokens, false-returning tokens, and tokens that omit return values; fee-on-transfer and reentrant tokens are not supported;
 - `multicall` is removed in properties that reason about a single entry point.
   Because it only calls the vault itself, invariants preserved by every individual entry point are preserved by induction across a multicall;

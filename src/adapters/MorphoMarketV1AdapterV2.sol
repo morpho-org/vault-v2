@@ -11,7 +11,7 @@ import {IMorphoMarketV1AdapterV2} from "./interfaces/IMorphoMarketV1AdapterV2.so
 import {SafeERC20Lib} from "../libraries/SafeERC20Lib.sol";
 import {
     AdaptiveCurveIrmLib
-} from "../../lib/morpho-blue-irm/src/adaptive-curve-irm/libraries/periphery/AdaptiveCurveIrmLib.sol";
+} from "../../lib/morpho-blue/src/periphery/adaptive-curve-irm/libraries/AdaptiveCurveIrmLib.sol";
 
 /// @dev Morpho Blue is also known as Morpho Market V1; this adapter's name uses the latter.
 /// @dev This adapter must be used with Morpho Blue markets that are protected against inflation attacks with an initial supply. Following resource is relevant: https://docs.openzeppelin.com/contracts/5.x/erc4626#inflation-attack.
@@ -21,7 +21,7 @@ import {
 /// @dev Shouldn't be used alongside another adapter that re-uses the last id (abi.encode("this/marketParams", address(this), marketParams)).
 /// @dev Markets get removed from the marketIds when the allocation is zero, but it doesn't mean that the adapter has zero shares on the market.
 /// @dev This adapter can only be used for markets with the adaptive curve irm.
-/// @dev Before adding the adapter to the vault, its timelocks must be properly set.
+/// @dev Before adding the adapter to the vault, its timelocks must be properly set and no unsafe actions may be pending.
 /// @dev Donated shares are lost forever.
 /// @dev Shouldn't be used with a token whose max allowance is small and decreases on transfers, because the adapter only approves type(uint256).max once, in the constructor.
 ///

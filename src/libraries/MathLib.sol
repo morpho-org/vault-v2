@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025 Morpho Association
-pragma solidity ^0.8.0;
+pragma solidity >=0.8.0;
 
 import {ErrorsLib} from "./ErrorsLib.sol";
 
@@ -20,13 +20,6 @@ library MathLib {
         assembly {
             z := mul(gt(x, y), sub(x, y))
         }
-    }
-
-    /// @dev Casts from uint256 to uint32, reverting if input number is too large.
-    function toUint32(uint256 x) internal pure returns (uint32) {
-        require(x <= type(uint32).max, ErrorsLib.CastOverflow());
-        // forge-lint: disable-next-item(unsafe-typecast) safe because x <= type(uint32).max.
-        return uint32(x);
     }
 
     /// @dev Casts from uint256 to uint40, reverting if input number is too large.
