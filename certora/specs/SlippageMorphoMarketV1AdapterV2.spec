@@ -56,7 +56,7 @@ rule allocateGetsSharesForAtMostOneAssetEach(env e, bytes data, uint256 assets, 
 }
 
 // Check that each deallocation burns the amount of shares equivalent to withdrawn assets rounded up, at the share price of the market.
-// Together with allocateGetsSharesForAtMostOneAssetEach, this means that deallocating loses at most one asset: the adapter loses at most one more share than the fair price, but each share was acquired for at most one asset.
+// Together with allocateGetsSharesForAtMostOneAssetEach, this means that deallocating loses at most one asset's worth: the adapter loses at most one more share than the fair price, which bounds the overall loss since it was acquired (since each share was acquired for at most one asset).
 rule deallocateToSharesUp(env e, bytes data, uint256 assets, bytes4 selector, address sender) {
     MorphoHarness.Id id = Utils.id(Utils.decodeMarketParams(data));
     bytes32 marketId = Utils.unwrapId(id);
