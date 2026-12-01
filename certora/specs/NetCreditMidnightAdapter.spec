@@ -43,11 +43,13 @@ function cvlTake(MidnightAdapter.Offer offer, address taker, address takerCallba
     address buyer = offer.buy ? offer.maker : taker;
     address buyerCallback = offer.buy ? offer.callback : takerCallback;
 
-    // If the buyer-side callback is the adapter, Midnight credits it before onBuy, checked as an entry point (netCreditIncreaseCallsOnBuy in Midnight's NetCredit.spec).
-    // The invariants exclude other callbacks: take passes itself, isRatified checks its offers, and forceDeallocate makes it the seller of a sell offer.
-    if (buyer == currentContract && buyerCallback != currentContract) {
-        bytes32 marketId;
-        increaseMidnightNetCredit(marketId);
+    // Credit increases only for the buyer, see netCreditIncreaseCallsOnBuy in Midnight's NetCredit.spec.
+    if (buyer == currentContract) {
+        // In the strong invariants below, onBuy is checked as an entrypoint, so we can omit the case where the callback is the adapter here.
+        if (buyerCallback != currentContract) {
+            bytes32 marketId;
+            increaseMidnightNetCredit(marketId);
+        }
     }
     if (isArbitraryCallback(offer.callback) || isArbitraryCallback(takerCallback)) {
         env e;
@@ -94,7 +96,7 @@ function requireMarketIdsInvariants() {
     require forall uint256 i. i < currentContract.marketIds.length => currentContract.marketData[currentContract.marketIds[i]].index == i, "see marketIdsIndex in MarketIdsMidnightAdapter.spec";
 }
 
-// Net credit can decrease at any read (sales, withdrawals, losses). Increases with the adapter as buyer-side callback precede onBuy, checked as an entry point; cvlTake models other callbacks.
+// The adapter's net credit in Midnight can decrease at any time (sales, withdrawals, losses), so each read can return a lower value. It increases only when the adapter buys, which cvlTake and the onBuy preserved blocks model.
 function cvlUpdatePositionView(bytes32 id, address user) returns (uint128, uint128, uint128) {
     uint128 credit;
     uint128 pendingFee;
@@ -168,8 +170,10 @@ strong invariant storedNetCreditIncreasesOnlyInBuy()
             netCreditIncreaseAllowed = false;
         }
         preserved onBuy(bytes32 marketId, MidnightAdapter.Market market, uint256 paidAssets, uint256 boughtCredit, uint256 buyPendingFeeIncrease, address buyer, bytes callbackData) with (env e) {
-            // With the adapter as buyer-side callback, Midnight credits it before onBuy, except in forceDeallocate where it sells.
+            // Also check that the net credit doesn't increase in forceDeallocate.
             netCreditIncreaseAllowed = !currentContract.inForceDeallocate;
+
+            // With the adapter as buyer-side callback, Midnight credits it before onBuy, except in forceDeallocate where it sells.
             if (!currentContract.inForceDeallocate) {
                 increaseMidnightNetCredit(marketId);
             }
