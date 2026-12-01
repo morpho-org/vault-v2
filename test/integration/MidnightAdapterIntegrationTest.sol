@@ -285,7 +285,7 @@ contract MidnightAdapterIntegrationTest is BaseTest {
     function testForceSell() public {
         testMakerBuy();
         Market memory market = _market(7 days);
-        _submitAndSet(address(adapter), abi.encodeCall(IMidnightAdapterBase.setForceSellable, (IdLib.toId(market))));
+        _submitAndSet(address(adapter), abi.encodeCall(IMidnightAdapterBase.enableForceSellable, (IdLib.toId(market))));
 
         uint256 units = 1000 * oneToken;
         Offer memory offer = Offer({

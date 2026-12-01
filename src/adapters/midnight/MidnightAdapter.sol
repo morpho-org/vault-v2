@@ -78,7 +78,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 ///
 /// TIMELOCKS
 /// @dev Before adding the adapter to the vault, its timelocks must be properly set and no unsafe actions may be pending.
-/// @dev To preserve the vault's non-custodial guarantees, increaseMaxTtm, setForceSellable and forceRemove must be timelocked long enough for depositors to exit.
+/// @dev To preserve the vault's non-custodial guarantees, increaseMaxTtm, enableForceSellable and forceRemove must be timelocked long enough for depositors to exit.
 /// @dev The system is the same as the one used in VaultV2. Dev comments in VaultV2.sol on timelocks also apply here.
 ///
 /// TOKEN REQUIREMENTS
@@ -269,17 +269,17 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         emit DecreaseMaxTtm(msg.sender, newMaxTtm);
     }
 
-    /// @dev When submitting setForceSellable, it's recommended to put the cap of at least one of the market's ids (e.g. the caps of the id of a broken collateral) to zero, to avoid allocators buying in the market just before it becomes force sellable.
-    function setForceSellable(bytes32 marketId) external {
+    /// @dev When submitting enableForceSellable, it's recommended to put the cap of at least one of the market's ids (e.g. the caps of the id of a broken collateral) to zero, to avoid allocators buying in the market just before it becomes force sellable.
+    function enableForceSellable(bytes32 marketId) external {
         timelocked();
         marketData[marketId].forceSellable = true;
-        emit SetForceSellable(marketId);
+        emit EnableForceSellable(marketId);
     }
 
-    function unsetForceSellable(bytes32 marketId) external {
+    function disableForceSellable(bytes32 marketId) external {
         require(isCurator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
         marketData[marketId].forceSellable = false;
-        emit UnsetForceSellable(msg.sender, marketId);
+        emit DisableForceSellable(msg.sender, marketId);
     }
 
     function setSkimRecipient(address newSkimRecipient) external {

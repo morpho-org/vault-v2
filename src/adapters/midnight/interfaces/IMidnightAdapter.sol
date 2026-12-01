@@ -47,8 +47,8 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     event IncreaseMaxNetSellRate(uint256 newMaxNetSellRate);
     event DecreaseMaxNetSellRate(uint256 newMaxNetSellRate);
     event SetMinForceSellPrice(bytes32 indexed marketId, uint256 newMinForceSellPrice);
-    event SetForceSellable(bytes32 indexed marketId);
-    event UnsetForceSellable(address indexed sender, bytes32 indexed marketId);
+    event EnableForceSellable(bytes32 indexed marketId);
+    event DisableForceSellable(address indexed sender, bytes32 indexed marketId);
     event SetConsumed(address indexed sender, bytes32 indexed group, uint256 amount);
     event Skim(address indexed token, uint256 assets);
     event Take(address indexed sender);
@@ -157,8 +157,8 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     function decreaseMaxNetSellRate(uint256 newMaxNetSellRate) external;
     /// @dev Curator-only and immediate in either direction.
     function setMinForceSellPrice(bytes32 marketId, uint256 newMinForceSellPrice) external;
-    function setForceSellable(bytes32 marketId) external;
-    function unsetForceSellable(bytes32 marketId) external;
+    function enableForceSellable(bytes32 marketId) external;
+    function disableForceSellable(bytes32 marketId) external;
     function isSubRatifier(address subRatifier) external view returns (bool);
     function setIsSubRatifier(address subRatifier, bool newIsSubRatifier) external;
     function setSkimRecipient(address newSkimRecipient) external;
