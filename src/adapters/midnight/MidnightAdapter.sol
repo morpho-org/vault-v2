@@ -13,12 +13,15 @@ import {WAD} from "../../libraries/ConstantsLib.sol";
 import {IVaultV2} from "../../interfaces/IVaultV2.sol";
 import {IMidnightAdapterBase, IMidnightAdapterStaticTyping, MarketData} from "./interfaces/IMidnightAdapter.sol";
 import {PackedDurationsLib} from "./libraries/PackedDurationsLib.sol";
-import {IVaultV2CompatibleEnterGate} from "./gates/interfaces/IVaultV2CompatibleEnterGate.sol";
+import {IIKRCompatibleEnterGate} from "./gates/interfaces/IIKRCompatibleEnterGate.sol";
 import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 
 /// VALUATION
 /// @dev Approximates held assets by discounting the net credit of each market at a constant simple net rate until maturity.
-/// @dev When rounded, position amortized values and rates are rounded down on buys, sales, and realAssets evaluations, which can accrue some interest earlier.
+/// @dev Amortized values of held net credit are rounded down, as in realAssets.
+/// @dev Rates are rounded down on buys and sales, which can accrue some interest earlier.
+/// @dev On sales with a shortfall, each market's target amortized value is rounded up so that the rate reductions cover the whole shortfall, which can also accrue some interest earlier.
+/// @dev Tokens with an expensive smallest unit (e.g. WBTC, cbBTC, 2-decimal stablecoins) are not supported: rounding and 0-asset buys can accrue significant interest too early.
 /// @dev Losses are immediately accounted in realAssets() minus a discount applied to the remaining interest to be earned, in proportion to the relative sizes of the loss and the adapter's position in the market hit by the loss.
 /// @dev Markets with a zero loss factor use stored net credit; otherwise realAssets reads it from Midnight.
 ///
@@ -32,6 +35,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// BUYING
 /// @dev Buy offers must set callbackData to abi.encode(adapter, data) to select where the liquidity will be deallocated, to abi.encode(address(0), "") to pull the liquidity from the vault's idle funds, or to abi.encode(address(this), abi.encode(market)) to withdraw from a Midnight market on the adapter.
 /// @dev For self-funding, data is abi.encode(fundingMarket).
+/// @dev Sub-ratifiers can constrain the funding source of maker buys if needed.
 ///
 /// SELLING
 /// @dev A sale has a shortfall when the proceeds are less than the amortized value of the sold net credit.
@@ -44,10 +48,12 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// FORCE DEALLOCATE
 /// @dev The caller must be the taker, or be authorized by the taker on Midnight.
 /// @dev The taker must hold at least 1 share of the parent vault and can then forceDeallocate as much as the penalty allows.
+/// @dev The taker must have authorized the adapter on Midnight, since the adapter takes its own sell offer on behalf of the taker.
 ///
 /// ALLOCATOR GUARDRAILS
 /// @dev minNetBuyRate, maxNetSellRate, shortfallAllowance and minForceSellPrice help the curator set guardrails for allocators.
-/// @dev Changing these parameters is not timelocked, because they are not used to provide guarantees to depositors.
+/// @dev Relaxing these guardrails is timelocked, but these timelocks are not hard guarantees on future interest for depositors.
+/// @dev These timelocks are not needed for the adapter to be non-custodial.
 /// @dev Sales in forceSellable markets ignore maxNetSellRate and shortfallAllowance, and are bounded by minForceSellPrice instead.
 ///
 /// CAPS
@@ -66,17 +72,22 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 ///
 /// ENTER GATE
 /// @dev When configured with an enter gate factory, the adapter can temporarily allow buyers to increase their credit in its registered gates by calling `admit`, and it clears that admission from its own buyer callback, before Midnight transfers the loan token.
-/// @dev If enterGateFactory is not VaultV2CompatibleEnterGate, the adapter may enter gated markets that do not allow in-kind redemptions, and this action cannot be put behind a timelock. In particular, with enterGateFactory = address(0), no restriction is put on the enter gate of the adapter's markets.
+/// @dev With enterGateFactory set, the adapter can only enter gated markets whose gate was created by enterGateFactory, has admission enabled and lists the adapter's factory in admitterFactory.
+/// @dev Gates created by enterGateFactory must not reenter the adapter, directly or indirectly, on `admit` or `unadmit`.
+/// @dev If enterGateFactory is not IKRCompatibleEnterGateFactory, the adapter may enter gated markets that do not allow in-kind redemptions. In particular, with enterGateFactory = address(0), the adapter does not restrict which enter gates it accepts.
 ///
 /// TIMELOCKS
 /// @dev Before adding the adapter to the vault, its timelocks must be properly set and no unsafe actions may be pending.
+/// @dev To preserve the vault's non-custodial guarantees, increaseMaxTtm, setForceSellable and forceRemove must be timelocked long enough for depositors to exit.
 /// @dev The system is the same as the one used in VaultV2. Dev comments in VaultV2.sol on timelocks also apply here.
+///
+/// TOKEN REQUIREMENTS
+/// @dev The loan token is the parent vault's asset and must satisfy its token requirements. It must also not re-enter the adapter on transfer or transferFrom.
 ///
 /// MISC
 /// @dev MidnightAdapters of the same vault, directly or through nested vaults, might not be able to trade with each other, as the buyer's onBuy accrues interest on the vault mid-sale.
 contract MidnightAdapter is IMidnightAdapterStaticTyping {
     using MathLib for uint256;
-    using MathLib for uint128;
     using MathLib for uint40;
     using PackedDurationsLib for bytes32;
 
@@ -127,12 +138,12 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     uint128 public maxTtm;
     /// @dev Minimum net rate implied by a maker or taker buy, relative to the paid assets.
     uint128 public minNetBuyRate;
-    /// @dev Maximum rate implied by a maker or taker sale, relative to the face value of the sold net credit.
+    /// @dev Maximum rate implied by a maker or taker sale, relative to the received assets.
     /// @dev Sale proceeds are measured after settlement fees, so taker sales at price 1 can fail this check.
     /// @dev Superseded by minForceSellPrice for forceSellable markets.
     uint128 public maxNetSellRate;
     /// @dev Total shortfall that sales can still incur. Each sale with a shortfall consumes it.
-    /// @dev Rate rounding can reduce interest by slightly more than the shortfall consumed.
+    /// @dev Rounding target amortized values up and rates down can reduce interest by slightly more than the shortfall consumed.
     /// @dev Superseded by minForceSellPrice for forceSellable markets.
     uint128 public shortfallAllowance;
 
@@ -178,7 +189,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /// @dev Will revert if the timelock value is type(uint256).max or any value that overflows when added to the block timestamp.
     function submit(bytes calldata data) external {
-        require(msg.sender == IVaultV2(parentVault).curator(), NotAuthorized());
+        require(isCurator(msg.sender), NotAuthorized());
         // 68 bytes = 4-byte selector + two 32-byte arguments for increaseTimelock/decreaseTimelock.
         require(data.length <= 68, DataTooLong());
         require(executableAt[data] == 0, DataAlreadyPending());
@@ -206,10 +217,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     }
 
     function revoke(bytes calldata data) external {
-        require(
-            msg.sender == IVaultV2(parentVault).curator() || IVaultV2(parentVault).isSentinel(msg.sender),
-            NotAuthorized()
-        );
+        require(isCurator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
         require(executableAt[data] != 0, DataNotTimelocked());
         executableAt[data] = 0;
         // forge-lint: disable-next-item(unsafe-typecast) we explicitly want only the first bytes4.
@@ -255,10 +263,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     }
 
     function decreaseMaxTtm(uint256 newMaxTtm) external {
-        require(
-            msg.sender == IVaultV2(parentVault).curator() || IVaultV2(parentVault).isSentinel(msg.sender),
-            NotAuthorized()
-        );
+        require(isCurator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
         require(newMaxTtm <= maxTtm, MaxTtmTooHigh());
         maxTtm = newMaxTtm.toUint128();
         emit DecreaseMaxTtm(msg.sender, newMaxTtm);
@@ -272,10 +277,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     }
 
     function unsetForceSellable(bytes32 marketId) external {
-        require(
-            msg.sender == IVaultV2(parentVault).curator() || IVaultV2(parentVault).isSentinel(msg.sender),
-            NotAuthorized()
-        );
+        require(isCurator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
         marketData[marketId].forceSellable = false;
         emit UnsetForceSellable(msg.sender, marketId);
     }
@@ -286,29 +288,51 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         emit SetSkimRecipient(newSkimRecipient);
     }
 
-    /* NON-TIMELOCKED CURATOR SETTINGS */
-
-    function setMinNetBuyRate(uint256 newMinNetBuyRate) external {
-        require(msg.sender == IVaultV2(parentVault).curator(), NotAuthorized());
+    function increaseMinNetBuyRate(uint256 newMinNetBuyRate) external {
+        require(isCurator(msg.sender), NotAuthorized());
+        require(newMinNetBuyRate >= minNetBuyRate, MinNetBuyRateTooLow());
         minNetBuyRate = newMinNetBuyRate.toUint128();
-        emit SetMinNetBuyRate(newMinNetBuyRate);
+        emit IncreaseMinNetBuyRate(newMinNetBuyRate);
     }
 
-    /// @dev A shortfall sale can front-run any allowance update and consume the remaining allowance first. To update it safely, set it to 0, then set the new value accounting for what was consumed.
-    function setShortfallAllowance(uint256 newShortfallAllowance) external {
-        require(msg.sender == IVaultV2(parentVault).curator(), NotAuthorized());
-        shortfallAllowance = newShortfallAllowance.toUint128();
-        emit SetShortfallAllowance(newShortfallAllowance);
+    function decreaseMinNetBuyRate(uint256 newMinNetBuyRate) external {
+        timelocked();
+        require(newMinNetBuyRate <= minNetBuyRate, MinNetBuyRateTooHigh());
+        minNetBuyRate = newMinNetBuyRate.toUint128();
+        emit DecreaseMinNetBuyRate(newMinNetBuyRate);
     }
 
-    function setMaxNetSellRate(uint256 newMaxNetSellRate) external {
-        require(msg.sender == IVaultV2(parentVault).curator(), NotAuthorized());
+    function increaseShortfallAllowance(uint256 allowanceIncrease) external {
+        timelocked();
+        uint128 newShortfallAllowance = (shortfallAllowance + allowanceIncrease).toUint128();
+        shortfallAllowance = newShortfallAllowance;
+        emit IncreaseShortfallAllowance(newShortfallAllowance);
+    }
+
+    /// @dev Floors at zero so that a sale consuming allowance cannot cause a pending decrease to revert.
+    function decreaseShortfallAllowance(uint256 allowanceDecrease) external {
+        require(isCurator(msg.sender), NotAuthorized());
+        uint128 newShortfallAllowance = uint256(shortfallAllowance).zeroFloorSub(allowanceDecrease).toUint128();
+        shortfallAllowance = newShortfallAllowance;
+        emit DecreaseShortfallAllowance(newShortfallAllowance);
+    }
+
+    function increaseMaxNetSellRate(uint256 newMaxNetSellRate) external {
+        timelocked();
+        require(newMaxNetSellRate >= maxNetSellRate, MaxNetSellRateTooLow());
         maxNetSellRate = newMaxNetSellRate.toUint128();
-        emit SetMaxNetSellRate(newMaxNetSellRate);
+        emit IncreaseMaxNetSellRate(newMaxNetSellRate);
+    }
+
+    function decreaseMaxNetSellRate(uint256 newMaxNetSellRate) external {
+        require(isCurator(msg.sender), NotAuthorized());
+        require(newMaxNetSellRate <= maxNetSellRate, MaxNetSellRateTooHigh());
+        maxNetSellRate = newMaxNetSellRate.toUint128();
+        emit DecreaseMaxNetSellRate(newMaxNetSellRate);
     }
 
     function setMinForceSellPrice(bytes32 marketId, uint256 newMinForceSellPrice) external {
-        require(msg.sender == IVaultV2(parentVault).curator(), NotAuthorized());
+        require(isCurator(msg.sender), NotAuthorized());
         marketData[marketId].minForceSellPrice = newMinForceSellPrice;
         emit SetMinForceSellPrice(marketId, newMinForceSellPrice);
     }
@@ -316,34 +340,29 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     /* ALLOCATOR FUNCTIONS */
 
     function setConsumed(bytes32 group, uint128 amount) external {
-        require(
-            IVaultV2(parentVault).isAllocator(msg.sender) || IVaultV2(parentVault).isSentinel(msg.sender),
-            NotAuthorized()
-        );
+        require(isAllocator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
         IMidnight(midnight).setConsumed(group, amount, address(this));
         emit SetConsumed(msg.sender, group, amount);
     }
 
     function setIsSubRatifier(address subRatifier, bool newIsSubRatifier) external {
-        require(
-            IVaultV2(parentVault).isAllocator(msg.sender)
-                || (!newIsSubRatifier && IVaultV2(parentVault).isSentinel(msg.sender)),
-            NotAuthorized()
-        );
+        require(isAllocator(msg.sender) || (!newIsSubRatifier && isSentinel(msg.sender)), NotAuthorized());
         isSubRatifier[subRatifier] = newIsSubRatifier;
         emit SetIsSubRatifier(msg.sender, subRatifier, newIsSubRatifier);
     }
 
     /* OPERATIONS */
 
+    /// @dev Returns buyerAssets and sellerAssets.
     function take(Offer memory offer, bytes calldata ratifierData, uint256 units, bytes calldata takerCallbackData)
         external
+        returns (uint256 buyerAssets, uint256 sellerAssets)
     {
-        require(IVaultV2(parentVault).isAllocator(msg.sender), NotAuthorized());
+        require(isAllocator(msg.sender), NotAuthorized());
         require(offer.market.loanToken == asset, LoanAssetMismatch());
         require(!liquidationLocked(IdLib.toId(offer.market)), SellInProgress());
         emit Take(msg.sender);
-        IMidnight(midnight)
+        return IMidnight(midnight)
             .take(
                 offer,
                 ratifierData,
@@ -364,13 +383,13 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         uint256 oldNetCredit = _marketData.netCredit;
         _marketData.netCredit = 0;
         _marketData.forceRemoved = true;
+        emit ForceRemove(marketId, oldNetCredit);
         if (oldNetCredit > 0) {
             removeMarket(marketId);
             Market memory market = IMidnight(midnight).toMarket(marketId);
             // forge-lint: disable-next-item(unsafe-typecast) net credit fits in uint128.
             IVaultV2(parentVault).deallocate(address(this), abi.encode(ids(market), -int256(oldNetCredit)), 0);
         }
-        emit ForceRemove(marketId, oldNetCredit);
     }
 
     /// @dev Skims the adapter's balance of `token` and sends it to `skimRecipient`.
@@ -442,7 +461,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                     && IEnterGateFactory(enterGateFactory).isCreated(market.enterGate)
             ) {
                 // forge-lint: disable-next-item(reentrancy-no-eth) admit must not reenter.
-                IVaultV2CompatibleEnterGate(market.enterGate).admit(taker, factory);
+                IIKRCompatibleEnterGate(market.enterGate).admit(taker, factory);
                 admitting = true;
             }
             inForceDeallocate = true;
@@ -505,7 +524,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
             inForceDeallocate = false;
             if (admitting) {
                 admitting = false;
-                IVaultV2CompatibleEnterGate(market.enterGate).unadmit();
+                IIKRCompatibleEnterGate(market.enterGate).unadmit();
             }
         } else {
             require(buyer == address(this), NotSelf());
@@ -539,6 +558,8 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                 removeMarket(id);
             }
 
+            emit Buy(id, buyerAssets, boughtNetCredit, _marketData.netCredit, _marketData.netRate);
+
             (inProgressBuyMarketId, inProgressBuyNetCredit, inProgressBuyNetRate) =
             (id, newNetCredit - boughtNetCredit, oldNetRate);
 
@@ -546,7 +567,8 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                 require(
                     market.enterGate == address(0) || enterGateFactory == address(0)
                         || (IEnterGateFactory(enterGateFactory).isCreated(market.enterGate)
-                            && IVaultV2CompatibleEnterGate(market.enterGate).canAdmit(factory)),
+                            && IIKRCompatibleEnterGate(market.enterGate).admitEnabled()
+                            && IIKRCompatibleEnterGate(market.enterGate).admitterFactory(factory)),
                     IncorrectEnterGate()
                 );
             }
@@ -589,10 +611,8 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                     abi.encode(ids(market), int256(uint256(newNetCredit)) - int256(oldNetCredit)),
                     buyerAssets
                 );
-
-            SafeERC20Lib.forceApproveMax(asset, midnight);
-            emit Buy(id, buyerAssets, boughtNetCredit, _marketData.netCredit, _marketData.netRate);
         }
+        SafeERC20Lib.forceApproveMax(asset, midnight);
         return CALLBACK_SUCCESS;
     }
 
@@ -622,7 +642,9 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         } else {
             uint256 ttm = market.maturity.zeroFloorSub(block.timestamp);
             require(sellerAssets >= soldNetCredit.mulDivUp(WAD, WAD + maxNetSellRate * ttm), NetSellRateTooHigh());
-            shortfall = soldNetCredit.mulDivUp(WAD, WAD + _marketData.netRate * ttm).zeroFloorSub(sellerAssets);
+            uint256 soldAmortizedValue = (newNetCredit + soldNetCredit).mulDivDown(WAD, WAD + _marketData.netRate * ttm)
+                - uint256(newNetCredit).mulDivDown(WAD, WAD + _marketData.netRate * ttm);
+            shortfall = soldAmortizedValue.zeroFloorSub(sellerAssets);
             if (shortfall > 0) {
                 require(shortfall <= shortfallAllowance, ShortfallAllowanceExceeded());
                 shortfallAllowance -= shortfall.toUint128();
@@ -660,13 +682,15 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                     otherMarketData.netRate = newRate;
                     emit ReduceRate(otherMarketId, newRate);
                     realizedShortfall += netCredit.mulDivDown(WAD, WAD + newRate * otherTtm) - amortizedValue;
-                    // Rates are rounded down (and shares up), so stop once the shortfall is realized to not reduce rates more than needed.
+                    // Stop once the shortfall is realized, leaving the rates of the remaining markets unchanged.
+                    // The market where the loop stops still takes its full proportional share, so it can absorb more than the remaining shortfall.
                     if (realizedShortfall >= shortfall) break;
                 }
             }
         }
 
         if (newNetCredit == 0 && oldNetCredit > 0) removeMarket(id);
+        emit Sell(id, sellerAssets, soldNetCredit, newNetCredit, shortfall, shortfallAllowance);
         // forge-lint: disable-next-item(unsafe-typecast) both net credit values fit in uint128.
         IVaultV2(parentVault)
             .deallocate(
@@ -674,12 +698,22 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                 abi.encode(ids(market), int256(uint256(newNetCredit)) - int256(oldNetCredit)),
                 sellerAssets
             );
-
-        emit Sell(id, sellerAssets, soldNetCredit, newNetCredit, shortfall, shortfallAllowance);
         return CALLBACK_SUCCESS;
     }
 
     /* INTERNAL FUNCTIONS */
+
+    function isCurator(address account) internal view returns (bool) {
+        return account == IVaultV2(parentVault).curator();
+    }
+
+    function isSentinel(address account) internal view returns (bool) {
+        return IVaultV2(parentVault).isSentinel(account);
+    }
+
+    function isAllocator(address account) internal view returns (bool) {
+        return IVaultV2(parentVault).isAllocator(account);
+    }
 
     /// @dev Withdraws `withdrawnAssets` of matured or repaid credit from `market` to this adapter, updates stored market state, and returns the market's ids and net credit change for the vault to pull `withdrawnAssets`.
     /// @dev Can be called with `withdrawnAssets == 0` to synchronize `marketData` after a loss.
@@ -752,15 +786,23 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         return marketIds.length;
     }
 
-    /// @dev Returns the ids that the vault caps for the market: the adapter, the family (collateral params, RCF threshold and liquidator gate), and each collateral token.
-    /// @dev The ids ignore maturity and enterGate, so markets differing only by them share caps.
+    /// @dev Returns the ids that the vault caps for the market: the adapter, the family (collateral params, RCF threshold, liquidator gate and enter gate), and each collateral token.
+    /// @dev The ids ignore maturity, so markets differing only by maturity share caps.
+    /// @dev Regardless of id caps, adapters that use IKRCompatibleEnterGateFactory as enterGateFactory will only enter ungated markets or markets with gates that allow in-kind redemptions.
     function ids(Market memory market) public view returns (bytes32[] memory) {
         bytes32[] memory idsArray = new bytes32[](2 + market.collateralParams.length);
 
         uint256 j;
         idsArray[j++] = adapterId;
-        idsArray[j++] =
-            keccak256(abi.encode("family", market.collateralParams, market.rcfThreshold, market.liquidatorGate));
+        idsArray[j++] = keccak256(
+            abi.encode(
+                "collateralParams/rcfThreshold/liquidatorGate/enterGate",
+                market.collateralParams,
+                market.rcfThreshold,
+                market.liquidatorGate,
+                market.enterGate
+            )
+        );
         for (uint256 i = 0; i < market.collateralParams.length; i++) {
             idsArray[j++] = keccak256(abi.encode("collateralToken", market.collateralParams[i].token));
         }

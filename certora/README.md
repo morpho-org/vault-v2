@@ -60,8 +60,10 @@ Adapters report stable ids and keep the vault's allocation accounting aligned wi
 - [`NetCreditMidnightAdapter.spec`](specs/NetCreditMidnightAdapter.spec) checks that the adapter's net credit in Midnight never exceeds its stored net credit unless the market was force removed; its model assumes increases go through onBuy only when the adapter is the buyer-side callback, as proved by `netCreditIncreaseCallsOnBuy` in [midnight PR #1252](https://github.com/morpho-org/midnight/pull/1252). It also checks that the adapter's isRatified requires the adapter as callback outside forceDeallocate. `adapterOnlyAuthorizesItself` checks that the constructor and all adapter methods never grant Midnight authorization to another account.
   It follows that a market with a non-zero stored net credit is listed.
   It also checks that the stored net credit of a market increases only in `onBuy`, and not when `onBuy` is called back from `forceDeallocate`.
+  It assumes that the loan token and the enter gate's `admit` and `unadmit` do not reenter the adapter.
 - [`RatesMidnightAdapter.spec`](specs/RatesMidnightAdapter.spec) checks the Midnight adapter's guardrails: buys respect `maxTtm` and `minNetBuyRate` and are rejected in forceSellable markets, and sales respect `maxNetSellRate` and `shortfallAllowance`, or `minForceSellPrice` in forceSellable markets.
 - [`ForceRemoveMidnightAdapter.spec`](specs/ForceRemoveMidnightAdapter.spec) checks the Midnight adapter's force removal: a force removed market has a zero stored net credit, and buys, sales, withdrawals and force deallocations of this market revert.
+  It assumes that external calls do not reenter the adapter, which in particular requires the enter gate's `admit` and `unadmit` not to reenter it during force deallocations.
 
 ## Caps and configuration delays
 
@@ -124,7 +126,7 @@ Verification is performed according to the following modeling conventions:
 
 - loops are bounded according to each configuration file, using `loop_iter` and, where enabled, `optimistic_loop`; hashing loops are similarly modeled with `optimistic_hashing`;
 - vault-level properties summarize adapter calls with the id, cap, allocation, and liveness postconditions required by the rule, while adapter-level properties link the concrete adapters to Morpho Blue or Morpho Vault V1 (MetaMorpho) harnesses;
-- ERC-20 behavior is checked against the [`ERC20Standard`](https://github.com/morpho-org/metamorpho/blob/00da9ad27da8051bce663eeac02f3b9c0c0aa8d8/certora/dispatch/ERC20Standard.sol), [`ERC20NoRevert`](https://github.com/morpho-org/metamorpho/blob/00da9ad27da8051bce663eeac02f3b9c0c0aa8d8/certora/dispatch/ERC20NoRevert.sol), and [`ERC20USDT`](https://github.com/morpho-org/metamorpho/blob/00da9ad27da8051bce663eeac02f3b9c0c0aa8d8/certora/dispatch/ERC20USDT.sol) models.
+- ERC-20 behavior is checked against the [`ERC20Standard`](https://github.com/morpho-org/metamorpho/blob/main/certora/v1.0/dispatch/ERC20Standard.sol), [`ERC20NoRevert`](https://github.com/morpho-org/metamorpho/blob/main/certora/v1.0/dispatch/ERC20NoRevert.sol), and [`ERC20USDT`](https://github.com/morpho-org/metamorpho/blob/main/certora/v1.0/dispatch/ERC20USDT.sol) models.
   These cover standard reverting tokens, false-returning tokens, and tokens that omit return values; fee-on-transfer and reentrant tokens are not supported;
 - `multicall` is removed in properties that reason about a single entry point.
   Because it only calls the vault itself, invariants preserved by every individual entry point are preserved by induction across a multicall;

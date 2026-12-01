@@ -510,7 +510,13 @@ contract MidnightAdapterGasTest is BaseTest {
     }
 
     function _familyIdData(Market memory market) internal pure returns (bytes memory) {
-        return abi.encode("family", market.collateralParams, market.rcfThreshold, market.liquidatorGate);
+        return abi.encode(
+            "collateralParams/rcfThreshold/liquidatorGate/enterGate",
+            market.collateralParams,
+            market.rcfThreshold,
+            market.liquidatorGate,
+            market.enterGate
+        );
     }
 
     function _increaseCaps(bytes memory idData) internal {

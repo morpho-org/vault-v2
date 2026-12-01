@@ -38,11 +38,14 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     event DecreaseTimelock(bytes4 indexed selector, uint256 newDuration);
     event SetIsSubRatifier(address indexed sender, address indexed subRatifier, bool newIsSubRatifier);
     event SetSkimRecipient(address indexed newSkimRecipient);
-    event SetMinNetBuyRate(uint256 newMinNetBuyRate);
+    event IncreaseMinNetBuyRate(uint256 newMinNetBuyRate);
+    event DecreaseMinNetBuyRate(uint256 newMinNetBuyRate);
     event IncreaseMaxTtm(uint256 newMaxTtm);
     event DecreaseMaxTtm(address indexed sender, uint256 newMaxTtm);
-    event SetShortfallAllowance(uint256 newShortfallAllowance);
-    event SetMaxNetSellRate(uint256 newMaxNetSellRate);
+    event IncreaseShortfallAllowance(uint256 newShortfallAllowance);
+    event DecreaseShortfallAllowance(uint256 newShortfallAllowance);
+    event IncreaseMaxNetSellRate(uint256 newMaxNetSellRate);
+    event DecreaseMaxNetSellRate(uint256 newMaxNetSellRate);
     event SetMinForceSellPrice(bytes32 indexed marketId, uint256 newMinForceSellPrice);
     event SetForceSellable(bytes32 indexed marketId);
     event UnsetForceSellable(address indexed sender, bytes32 indexed marketId);
@@ -90,6 +93,10 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     error LoanAssetMismatch();
     error MaxTtmTooHigh();
     error MaxTtmTooLow();
+    error MaxNetSellRateTooLow();
+    error MaxNetSellRateTooHigh();
+    error MinNetBuyRateTooLow();
+    error MinNetBuyRateTooHigh();
     error NotAuthorized();
     error NotMidnight();
     error NotSelf();
@@ -140,11 +147,15 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     function increaseTimelock(bytes4 selector, uint256 newDuration) external;
     function decreaseTimelock(bytes4 selector, uint256 newDuration) external;
     function abdicate(bytes4 selector) external;
-    function setMinNetBuyRate(uint256 newMinNetBuyRate) external;
+    function increaseMinNetBuyRate(uint256 newMinNetBuyRate) external;
+    function decreaseMinNetBuyRate(uint256 newMinNetBuyRate) external;
     function increaseMaxTtm(uint256 newMaxTtm) external;
     function decreaseMaxTtm(uint256 newMaxTtm) external;
-    function setShortfallAllowance(uint256 newShortfallAllowance) external;
-    function setMaxNetSellRate(uint256 newMaxNetSellRate) external;
+    function increaseShortfallAllowance(uint256 allowanceIncrease) external;
+    function decreaseShortfallAllowance(uint256 allowanceDecrease) external;
+    function increaseMaxNetSellRate(uint256 newMaxNetSellRate) external;
+    function decreaseMaxNetSellRate(uint256 newMaxNetSellRate) external;
+    /// @dev Curator-only and immediate in either direction.
     function setMinForceSellPrice(bytes32 marketId, uint256 newMinForceSellPrice) external;
     function setForceSellable(bytes32 marketId) external;
     function unsetForceSellable(bytes32 marketId) external;
@@ -157,7 +168,8 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     function durationAllocations(uint256 length) external view returns (uint256[] memory);
     function forceRemove(bytes32 marketId) external;
     function take(Offer memory offer, bytes calldata ratifierData, uint256 units, bytes calldata takerCallbackData)
-        external;
+        external
+        returns (uint256 buyerAssets, uint256 sellerAssets);
     function setConsumed(bytes32 group, uint128 amount) external;
     function ids(Market memory market) external view returns (bytes32[] memory);
     function parentVault() external view returns (address);
