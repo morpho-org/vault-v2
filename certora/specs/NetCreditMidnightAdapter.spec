@@ -172,7 +172,7 @@ strong invariant storedNetCreditIncreasesOnlyInBuy()
         preserved onBuy(bytes32 marketId, MidnightAdapter.Market market, uint256 paidAssets, uint256 boughtCredit, uint256 buyPendingFeeIncrease, address buyer, bytes callbackData) with (env e) {
             // Also check that the net credit doesn't increase in forceDeallocate.
             netCreditIncreaseAllowed = !currentContract.inForceDeallocate;
-
+        
             // With the adapter as buyer-side callback, Midnight credits it before onBuy, except in forceDeallocate where it sells.
             if (!currentContract.inForceDeallocate) {
                 increaseMidnightNetCredit(marketId);
