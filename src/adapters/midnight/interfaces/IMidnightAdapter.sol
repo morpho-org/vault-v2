@@ -28,7 +28,11 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     /* EVENTS */
 
     event Constructor(
-        address indexed parentVault, address indexed midnight, uint256[] durations, address enterGateFactory
+        address indexed parentVault,
+        address indexed midnight,
+        uint256[] durations,
+        address enterGateFactory,
+        uint256 maxMarkets
     );
     event Submit(bytes4 indexed selector, bytes data, uint256 executableAt);
     event Revoke(address indexed sender, bytes4 indexed selector, bytes data);
@@ -90,6 +94,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     error IncorrectMaker();
     error IncorrectReceiver();
     error InvalidLength();
+    error InvalidMaxMarkets();
     error LoanAssetMismatch();
     error MaxTtmTooHigh();
     error MaxTtmTooLow();

@@ -48,6 +48,7 @@ strong invariant marketIdsIndex()
     forall uint256 i. i < currentContract.marketIds.length => currentContract.marketData[currentContract.marketIds[i]].index == i
     {
         preserved {
+            require MAX_MARKETS() <= 250, "enforced by the constructor";
             requireInvariant marketIdsLengthBounded();
             requireInvariant listedHasNonZeroNetCredit();
         }

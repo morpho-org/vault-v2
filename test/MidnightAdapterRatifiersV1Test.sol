@@ -571,7 +571,7 @@ contract MidnightAdapterRateRatifierV1IntegrationTest is Test {
         IMidnightAdapter adapter = IMidnightAdapter(
             deployCode(
                 "MidnightAdapter.sol:MidnightAdapter",
-                abi.encode(address(vault), address(midnight), durations, address(0))
+                abi.encode(address(vault), address(midnight), durations, address(0), 250)
             )
         );
         bytes32 durationId = keccak256(abi.encode("this/duration", address(adapter), durations[0]));

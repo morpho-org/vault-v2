@@ -59,6 +59,7 @@ function arbitraryAllocations(uint256 length) returns uint256[] {
 
 // Market list properties proved in MarketIdsMidnightAdapter.spec.
 function requireMarketIdsInvariants() {
+    require MAX_MARKETS() <= 250, "enforced by the constructor";
     require currentContract.marketIds.length <= MAX_MARKETS(), "see marketIdsLengthBounded in MarketIdsMidnightAdapter.spec";
     require forall uint256 i. i < currentContract.marketIds.length => currentContract.marketData[currentContract.marketIds[i]].index == i, "see marketIdsIndex in MarketIdsMidnightAdapter.spec";
 }

@@ -66,7 +66,7 @@ The adapter cannot be used as liquidity adapter.
 
 Net credit is the credit due at maturity after pending Midnight fees.
 An active market is a market where the adapter stores non-zero net credit.
-The adapter tracks at most 250 active markets.
+The adapter tracks at most `MAX_MARKETS()` active markets. Set this limit to a value from 1 to 250 when creating the adapter; it cannot be changed afterward.
 
 `realAssets` returns the total amortized net credit across active markets.
 For each market, the adapter amortizes net credit using `netRate`, a simple interest rate, over the time left before maturity (`ttm`):

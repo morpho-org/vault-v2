@@ -93,12 +93,13 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /* CONSTANTS */
 
-    /// @dev Fillable with dust takes.
-    uint256 public constant MAX_MARKETS = 250;
+    uint256 internal constant MAX_MARKETS_LIMIT = 250;
     uint256 public constant MAX_DURATIONS = 8;
 
     /* IMMUTABLES */
 
+    /// @dev Fillable with dust takes.
+    uint256 public immutable MAX_MARKETS;
     address public immutable factory;
     address public immutable asset;
     address public immutable parentVault;
@@ -149,7 +150,15 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /* CONSTRUCTOR */
 
-    constructor(address _parentVault, address _midnight, uint256[] memory _durations, address _enterGateFactory) {
+    constructor(
+        address _parentVault,
+        address _midnight,
+        uint256[] memory _durations,
+        address _enterGateFactory,
+        uint256 maxMarkets
+    ) {
+        require(maxMarkets != 0 && maxMarkets <= MAX_MARKETS_LIMIT, InvalidMaxMarkets());
+        MAX_MARKETS = maxMarkets;
         factory = msg.sender;
         asset = IVaultV2(_parentVault).asset();
         parentVault = _parentVault;
@@ -167,7 +176,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         }
         packedDurations = PackedDurationsLib.pack(_durations);
         durationsLength = _durations.length;
-        emit Constructor(_parentVault, _midnight, _durations, _enterGateFactory);
+        emit Constructor(_parentVault, _midnight, _durations, _enterGateFactory, maxMarkets);
     }
 
     /* MULTICALL */
@@ -550,7 +559,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                 if (oldNetCredit == 0) {
                     require(marketIds.length < MAX_MARKETS, TooManyMarkets());
                     _marketData.maturity = market.maturity.toUint40();
-                    // forge-lint: disable-next-item(unsafe-typecast) marketIds.length < MAX_MARKETS.
+                    // forge-lint: disable-next-item(unsafe-typecast) marketIds.length < MAX_MARKETS <= MAX_MARKETS_LIMIT.
                     _marketData.index = uint8(marketIds.length);
                     marketIds.push(id);
                 }
@@ -856,7 +865,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                 netRate = _marketData.netRate;
             }
             // Cannot overflow: numerator (uint128 * WAD) and denominator (WAD + uint64 * uint40) are << 2^256.
-            // Each iteration adds at most netCredit (uint128) and there are at most MAX_MARKETS additions, so assets does not overflow either.
+            // Each iteration adds at most netCredit (uint128) and there are at most MAX_MARKETS_LIMIT additions, so assets does not overflow either.
             unchecked {
                 assets += netCredit * WAD / (WAD + netRate * maturity.zeroFloorSub(block.timestamp));
             }
