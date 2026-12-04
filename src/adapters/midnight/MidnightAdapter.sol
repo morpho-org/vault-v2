@@ -492,7 +492,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         view
         returns (bytes32)
     {
-        // Until onBuy clears the flag, Midnight only calls out via static calls, which cannot execute another take.
+        // Midnight cannot call isRatified again, or in another context, before onBuy clears the flag.
         if (inForceDeallocate) return CALLBACK_SUCCESS;
         require(!liquidationLocked(IdLib.toId(offer.market)), SellInProgress());
         // Gates, RCF threshold, collaterals and durations will be checked in onBuy.
