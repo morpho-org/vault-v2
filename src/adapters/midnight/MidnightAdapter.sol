@@ -78,7 +78,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 ///
 /// TIMELOCKS
 /// @dev Before adding the adapter to the vault, its timelocks must be properly set and no unsafe actions may be pending.
-/// @dev To preserve the vault's non-custodial guarantees, increaseMaxTtm, setForceSellable and forceRemove must be timelocked long enough for depositors to exit.
+/// @dev To preserve the vault's non-custodial guarantees, increaseMaxMarkets, increaseMaxTtm, setForceSellable and forceRemove must be timelocked long enough for depositors to exit.
 /// @dev The system is the same as the one used in VaultV2. Dev comments in VaultV2.sol on timelocks also apply here.
 ///
 /// TOKEN REQUIREMENTS
@@ -98,8 +98,6 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /* IMMUTABLES */
 
-    /// @dev Fillable with dust takes.
-    uint256 public immutable MAX_MARKETS;
     address public immutable factory;
     address public immutable asset;
     address public immutable parentVault;
@@ -136,6 +134,8 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     /// @dev Net credit last reported to the vault's caps.
     mapping(bytes32 marketId => MarketData) public marketData;
 
+    /// @dev Admission limit, not a bound on marketIds.length after a decrease. Fillable with dust takes.
+    uint256 public maxMarkets;
     uint128 public maxTtm;
     /// @dev Minimum net rate implied by a maker or taker buy, relative to the paid assets.
     uint128 public minNetBuyRate;
@@ -155,10 +155,10 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         address _midnight,
         uint256[] memory _durations,
         address _enterGateFactory,
-        uint256 maxMarkets
+        uint256 _maxMarkets
     ) {
-        require(maxMarkets != 0 && maxMarkets <= MAX_MARKETS_LIMIT, InvalidMaxMarkets());
-        MAX_MARKETS = maxMarkets;
+        require(_maxMarkets != 0 && _maxMarkets <= MAX_MARKETS_LIMIT, InvalidMaxMarkets());
+        maxMarkets = _maxMarkets;
         factory = msg.sender;
         asset = IVaultV2(_parentVault).asset();
         parentVault = _parentVault;
@@ -176,7 +176,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         }
         packedDurations = PackedDurationsLib.pack(_durations);
         durationsLength = _durations.length;
-        emit Constructor(_parentVault, _midnight, _durations, _enterGateFactory, maxMarkets);
+        emit Constructor(_parentVault, _midnight, _durations, _enterGateFactory, _maxMarkets);
     }
 
     /* MULTICALL */
@@ -263,6 +263,22 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     }
 
     /* TIMELOCKED CURATOR SETTINGS */
+
+    function increaseMaxMarkets(uint256 newMaxMarkets) external {
+        timelocked();
+        require(newMaxMarkets >= maxMarkets, MaxMarketsTooLow());
+        require(newMaxMarkets <= MAX_MARKETS_LIMIT, InvalidMaxMarkets());
+        maxMarkets = newMaxMarkets;
+        emit IncreaseMaxMarkets(newMaxMarkets);
+    }
+
+    function decreaseMaxMarkets(uint256 newMaxMarkets) external {
+        require(isCurator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
+        require(newMaxMarkets <= maxMarkets, MaxMarketsTooHigh());
+        require(newMaxMarkets != 0, InvalidMaxMarkets());
+        maxMarkets = newMaxMarkets;
+        emit DecreaseMaxMarkets(msg.sender, newMaxMarkets);
+    }
 
     function increaseMaxTtm(uint256 newMaxTtm) external {
         timelocked();
@@ -557,9 +573,9 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                 // Can revert if pre-buy amortized credit and buyerAssets are both 0.
                 _marketData.netRate = (newNetCredit - amortizedValue).mulDivDown(WAD, amortizedValue * ttm).toUint64();
                 if (oldNetCredit == 0) {
-                    require(marketIds.length < MAX_MARKETS, TooManyMarkets());
+                    require(marketIds.length < maxMarkets, TooManyMarkets());
                     _marketData.maturity = market.maturity.toUint40();
-                    // forge-lint: disable-next-item(unsafe-typecast) marketIds.length < MAX_MARKETS <= MAX_MARKETS_LIMIT.
+                    // forge-lint: disable-next-item(unsafe-typecast) marketIds.length < maxMarkets <= MAX_MARKETS_LIMIT.
                     _marketData.index = uint8(marketIds.length);
                     marketIds.push(id);
                 }

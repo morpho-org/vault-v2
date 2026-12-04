@@ -13,7 +13,7 @@ ghost liquidationLockedGhost(bytes32, address) returns bool;
 // Check that realAssets doesn't revert outside of a buy or a sale.
 // With optimistic_loop and loop_iter 2, this rule only checks lists of up to 2 markets, but this is not losing generality, for the following reasons.
 // Each iteration leaves storage unchanged and adds at most max_uint128 to assets: netCredit fits in uint128, and discounting cannot increase it.
-// For longer lists, marketIdsLengthBounded in MarketIdsMidnightAdapter.spec bounds the length to MAX_MARKETS, which the constructor caps at 250. Thus assets < 2^136 and cannot overflow.
+// For longer lists, marketIdsLengthBounded in MarketIdsMidnightAdapter.spec bounds the length to 250, independently of the mutable admission limit. Thus assets < 2^136 and cannot overflow.
 rule livenessRealAssets(env e) {
     require e.msg.value == 0, "realAssets is not payable";
     require forall bytes32 id. !liquidationLockedGhost(id, currentContract), "no sale in progress, Midnight sets this lock only during a sale";

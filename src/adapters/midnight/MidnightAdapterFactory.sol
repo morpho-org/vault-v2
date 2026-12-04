@@ -25,7 +25,7 @@ contract MidnightAdapterFactory is IMidnightAdapterFactory {
 
     /// @dev The array of capped durations must be of size <= 8, and strictly increasing. Durations must be > 0 and fit on 32 bits.
     /// @dev See the ENTER GATE section in MidnightAdapter for more details on enterGateFactory.
-    /// @dev maxMarkets must be between 1 and 250 inclusive.
+    /// @dev Initial maxMarkets must be between 1 and 250 inclusive.
     /// @dev The salt is derived from msg.sender to prevent front-running issues. Bundles (shared msg.sender) must derive preSalt from the initiator too.
     function createMidnightAdapter(
         address parentVault,
