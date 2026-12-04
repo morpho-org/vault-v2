@@ -863,19 +863,19 @@ contract MidnightAdapterTest is Test {
 
     /* FORCE SELLABLE. */
 
-    function testSetForceSellableNotTimelocked(address caller, bytes32 marketId) public {
+    function testEnableForceSellableNotTimelocked(address caller, bytes32 marketId) public {
         vm.expectRevert(IMidnightAdapterBase.DataNotTimelocked.selector);
         vm.prank(caller);
-        adapter.setForceSellable(marketId);
+        adapter.enableForceSellable(marketId);
     }
 
-    function testUnsetForceSellable(address caller, bytes32 marketId, bool sentinel) public {
+    function testDisableForceSellable(address caller, bytes32 marketId, bool sentinel) public {
         vm.assume(caller != curator && !parentVault.isSentinel(caller));
-        setForceSellable(marketId);
+        enableForceSellable(marketId);
 
         vm.expectRevert(IMidnightAdapterBase.NotAuthorized.selector);
         vm.prank(caller);
-        adapter.unsetForceSellable(marketId);
+        adapter.disableForceSellable(marketId);
         assertTrue(adapter.marketData(marketId).forceSellable, "unauthorized caller cannot disable");
 
         address authorizedCaller = curator;
@@ -888,41 +888,41 @@ contract MidnightAdapterTest is Test {
         }
 
         vm.expectEmit(address(adapter));
-        emit IMidnightAdapterBase.UnsetForceSellable(authorizedCaller, marketId);
+        emit IMidnightAdapterBase.DisableForceSellable(authorizedCaller, marketId);
         vm.recordLogs();
         vm.prank(authorizedCaller);
-        adapter.unsetForceSellable(marketId);
+        adapter.disableForceSellable(marketId);
         Vm.Log[] memory logs = vm.getRecordedLogs();
         assertEq(logs.length, 1, "no Accept event");
         assertFalse(adapter.marketData(marketId).forceSellable, "setting updated");
     }
 
-    function testUnsetForceSellableWhenAbdicated(bytes32 marketId) public {
-        setForceSellable(marketId);
+    function testDisableForceSellableWhenAbdicated(bytes32 marketId) public {
+        enableForceSellable(marketId);
 
-        bytes memory data = abi.encodeCall(IMidnightAdapterBase.setForceSellable, (marketId));
+        bytes memory data = abi.encodeCall(IMidnightAdapterBase.enableForceSellable, (marketId));
         vm.prank(curator);
         adapter.submit(data);
 
-        bytes4 selector = IMidnightAdapterBase.setForceSellable.selector;
+        bytes4 selector = IMidnightAdapterBase.enableForceSellable.selector;
         vm.prank(curator);
         adapter.submit(abi.encodeCall(IMidnightAdapterBase.abdicate, (selector)));
         adapter.abdicate(selector);
 
-        unsetForceSellable(marketId);
+        disableForceSellable(marketId);
         assertFalse(adapter.marketData(marketId).forceSellable, "curator can disable");
 
         vm.expectRevert(IMidnightAdapterBase.Abdicated.selector);
-        adapter.setForceSellable(marketId);
+        adapter.enableForceSellable(marketId);
     }
 
-    function testSetForceSellableRevokedOrAbdicated(bytes32 marketId, bool abdicate_) public {
-        bytes memory data = abi.encodeCall(IMidnightAdapterBase.setForceSellable, (marketId));
+    function testEnableForceSellableRevokedOrAbdicated(bytes32 marketId, bool abdicate_) public {
+        bytes memory data = abi.encodeCall(IMidnightAdapterBase.enableForceSellable, (marketId));
         vm.prank(curator);
         adapter.submit(data);
 
         if (abdicate_) {
-            bytes4 selector = IMidnightAdapterBase.setForceSellable.selector;
+            bytes4 selector = IMidnightAdapterBase.enableForceSellable.selector;
             vm.prank(curator);
             adapter.submit(abi.encodeCall(IMidnightAdapterBase.abdicate, (selector)));
             adapter.abdicate(selector);
@@ -932,7 +932,7 @@ contract MidnightAdapterTest is Test {
             adapter.revoke(data);
             vm.expectRevert(IMidnightAdapterBase.DataNotTimelocked.selector);
         }
-        adapter.setForceSellable(marketId);
+        adapter.enableForceSellable(marketId);
         assertFalse(adapter.marketData(marketId).forceSellable);
     }
 
@@ -943,8 +943,8 @@ contract MidnightAdapterTest is Test {
         setMinForceSellPrice(marketId, newMinForceSellPrice);
         MarketData memory before = adapter.marketData(marketId);
 
-        setForceSellable(marketId);
-        if (!newForceSellable) unsetForceSellable(marketId);
+        enableForceSellable(marketId);
+        if (!newForceSellable) disableForceSellable(marketId);
         MarketData memory after_ = adapter.marketData(marketId);
         assertEq(after_.netCredit, before.netCredit, "netCredit unchanged");
         assertEq(after_.netRate, before.netRate, "rate unchanged");
@@ -967,7 +967,7 @@ contract MidnightAdapterTest is Test {
     function testForceRemoveRequiresOwnApproval() public {
         Offer memory offer = buy(7 days, 1e18);
         bytes32 marketId = _marketId(offer.market);
-        setForceSellable(marketId);
+        enableForceSellable(marketId);
         vm.expectRevert(IMidnightAdapterBase.DataNotTimelocked.selector);
         vm.prank(curator);
         adapter.forceRemove(marketId);
@@ -1125,9 +1125,9 @@ contract MidnightAdapterTest is Test {
     function testForceRemovePreventsBuy(bool zeroCredit) public {
         Offer memory offer = buy(7 days, 1e18);
         bytes32 marketId = _marketId(offer.market);
-        setForceSellable(marketId);
+        enableForceSellable(marketId);
         forceRemove(marketId);
-        unsetForceSellable(marketId);
+        disableForceSellable(marketId);
         if (zeroCredit) setMidnightCredit(marketId, address(adapter), 0);
 
         offer.group = bytes32("removed buy");
@@ -1142,7 +1142,7 @@ contract MidnightAdapterTest is Test {
 
     function testForceRemovePreventsSell(bool forceDeallocation) public {
         Offer memory offer = buy(7 days, 1e18);
-        setForceSellable(_marketId(offer.market));
+        enableForceSellable(_marketId(offer.market));
         forceRemove(_marketId(offer.market));
 
         if (forceDeallocation) {
@@ -1161,9 +1161,9 @@ contract MidnightAdapterTest is Test {
         Offer memory removed = buy(7 days, 1e18);
         Offer memory remaining = buy(1 days, 1e18);
         bytes32 marketId = _marketId(removed.market);
-        setForceSellable(marketId);
+        enableForceSellable(marketId);
         forceRemove(marketId);
-        unsetForceSellable(marketId);
+        disableForceSellable(marketId);
         setShortfallAllowance(1e18);
 
         Offer memory offer = makeSellOffer(removed.market, 0.5e18, discountTick);
@@ -1213,7 +1213,7 @@ contract MidnightAdapterTest is Test {
             data = ratify([offer], signerAllocator);
         }
         uint256 vaultBalanceBefore = loanToken.balanceOf(address(parentVault));
-        setForceSellable(marketId);
+        enableForceSellable(marketId);
 
         vm.expectRevert(IMidnightAdapterBase.UnauthorizedBuy.selector);
         if (takerBuy) {
@@ -1228,7 +1228,7 @@ contract MidnightAdapterTest is Test {
         Offer memory otherOffer = buy(7 days, 1e18);
         assertEq(adapter.marketData(_marketId(otherOffer.market)).netCredit, 1e18, "other market unaffected");
 
-        unsetForceSellable(marketId);
+        disableForceSellable(marketId);
         if (takerBuy) {
             vm.prank(signerAllocator);
             adapter.take(offer, "", offer.maxUnits, abi.encode(address(0), bytes("")));
@@ -1262,7 +1262,7 @@ contract MidnightAdapterTest is Test {
         }
         assertEq(adapter.marketData(marketId).netCredit, netCredit, "netCredit unchanged after rejected sale");
 
-        setForceSellable(marketId);
+        enableForceSellable(marketId);
         uint256 proceeds = soldUnits.mulDivUp(TickLib.tickToPrice(tick), 1e18);
         vm.expectEmit(address(adapter));
         emit IMidnightAdapterBase.Sell(marketId, proceeds, soldUnits, netCredit - soldUnits, 0, 0);
@@ -1281,7 +1281,7 @@ contract MidnightAdapterTest is Test {
         Offer memory second = buy(1 days, 1e18);
         bytes32 firstMarketId = _marketId(first.market);
         bytes32 secondMarketId = _marketId(second.market);
-        setForceSellable(firstMarketId);
+        enableForceSellable(firstMarketId);
 
         sellUnits(first.market, 1e18, MAX_TICK / 2);
         vm.expectRevert(IMidnightAdapterBase.ShortfallTooHigh.selector);
@@ -1289,7 +1289,7 @@ contract MidnightAdapterTest is Test {
         assertFalse(adapter.marketData(secondMarketId).forceSellable, "other market protected");
         assertEq(adapter.marketData(secondMarketId).netCredit, 1e18);
 
-        unsetForceSellable(firstMarketId);
+        disableForceSellable(firstMarketId);
         vm.expectRevert(IMidnightAdapterBase.ShortfallTooHigh.selector);
         sellUnits(first.market, 1e18, MAX_TICK / 2);
         assertFalse(adapter.marketData(firstMarketId).forceSellable, "override disabled");
@@ -1846,7 +1846,7 @@ contract MidnightAdapterTest is Test {
         sellUnits(initial.market, 1e18, tick);
 
         uint256 netCreditBefore = adapter.marketData(marketId).netCredit;
-        setForceSellable(marketId);
+        enableForceSellable(marketId);
         sellUnits(initial.market, 1e18, tick);
         assertEq(adapter.marketData(marketId).netCredit, netCreditBefore - 1e18, "net credit");
     }
@@ -1874,7 +1874,7 @@ contract MidnightAdapterTest is Test {
         uint256 price = TickLib.tickToPrice(tick);
         Offer memory initial = buy(30 days, 1e18, MAX_TICK);
         bytes32 marketId = _marketId(initial.market);
-        setForceSellable(marketId);
+        enableForceSellable(marketId);
         if (postMaturity) skip(31 days);
         deal(address(loanToken), taker, 1e18);
 
@@ -1903,7 +1903,7 @@ contract MidnightAdapterTest is Test {
         bytes32 marketId = _marketId(initial.market);
         deal(address(loanToken), address(this), 0.25e18);
 
-        setForceSellable(marketId);
+        enableForceSellable(marketId);
         setMinForceSellPrice(marketId, type(uint128).max);
         forceDeallocate(initial.market, 0.25e18);
         assertEq(adapter.marketData(marketId).netCredit, 0.75e18);
@@ -3335,7 +3335,7 @@ contract MidnightAdapterTest is Test {
         offer.expiry = boughtOffer.market.maturity + 365 days;
         bytes memory data = takerSale ? bytes("") : ratify([offer], signerAllocator);
         skip(30 days + bound(elapsed, 0, 365 days));
-        if (forceSellable) setForceSellable(marketId);
+        if (forceSellable) enableForceSellable(marketId);
         uint256 vaultBalanceBefore = loanToken.balanceOf(address(parentVault));
         uint256 assetsBefore = adapter.realAssets();
 
@@ -5122,7 +5122,7 @@ contract MidnightAdapterTest is Test {
     }
 
     /// forge-config: default.isolate = true
-    /// @dev A market whose oracle permanently reverts can be abandoned from maturity after forceSellable is set.
+    /// @dev A market whose oracle permanently reverts can be abandoned from maturity after forceSellable is enabled.
     function testAbandonMarketWithRevertingOracleFromMaturity() public {
         setUpRealVault();
         Offer memory boughtOffer = buyOnRealVault(7 days, 1e18);
@@ -5156,7 +5156,7 @@ contract MidnightAdapterTest is Test {
             assertEq(realVault.allocation(marketIds[i]), 1e18, "allocation unchanged");
         }
 
-        setForceSellable(marketId);
+        enableForceSellable(marketId);
         this.takeWithAccrual(sellOffer, data, buyer, address(0));
 
         assertEq(midnight.credit(marketId, address(adapter)), 0, "adapter credit sold");
@@ -5717,7 +5717,7 @@ contract MidnightAdapterTest is Test {
         assertGt(shortfall, 0, "sale has a shortfall");
         assertLt(shortfall, capacity, "forceSellable market can absorb the shortfall");
 
-        setForceSellable(_marketId(forceSellable.market));
+        enableForceSellable(_marketId(forceSellable.market));
         sellUnits(offerA.market, dataA.netCredit, tick);
 
         assertLt(
@@ -5907,7 +5907,7 @@ contract MidnightAdapterTest is Test {
     function testMarketDataPacking(bool forceSellable, bool forceRemoved) public {
         Offer memory offer = buy(30 days, 1e18);
         bytes32 marketId = _marketId(offer.market);
-        if (forceSellable) setForceSellable(marketId);
+        if (forceSellable) enableForceSellable(marketId);
         setMinForceSellPrice(marketId, type(uint256).max);
         if (forceRemoved) forceRemove(marketId);
 
@@ -6205,17 +6205,17 @@ contract MidnightAdapterTest is Test {
         }
     }
 
-    function setForceSellable(bytes32 marketId) internal {
+    function enableForceSellable(bytes32 marketId) internal {
         vm.prank(curator);
-        adapter.submit(abi.encodeCall(IMidnightAdapterBase.setForceSellable, (marketId)));
+        adapter.submit(abi.encodeCall(IMidnightAdapterBase.enableForceSellable, (marketId)));
         vm.expectEmit(address(adapter));
-        emit IMidnightAdapterBase.SetForceSellable(marketId);
-        adapter.setForceSellable(marketId);
+        emit IMidnightAdapterBase.EnableForceSellable(marketId);
+        adapter.enableForceSellable(marketId);
     }
 
-    function unsetForceSellable(bytes32 marketId) internal {
+    function disableForceSellable(bytes32 marketId) internal {
         vm.prank(curator);
-        adapter.unsetForceSellable(marketId);
+        adapter.disableForceSellable(marketId);
     }
 
     function forceRemove(bytes32 marketId) internal {
@@ -7054,7 +7054,7 @@ contract MidnightAdapterTest is Test {
         midnight.setDefaultContinuousFee(address(loanToken), bound(fee, 0, MAX_CONTINUOUS_FEE));
         Offer memory initial = freshPosition(TickLib.priceToTick(0.9e18, DEFAULT_TICK_SPACING));
         skip(bound(elapsed, 0, 7 days));
-        if (block.timestamp >= initial.market.maturity) setForceSellable(_marketId(initial.market));
+        if (block.timestamp >= initial.market.maturity) enableForceSellable(_marketId(initial.market));
         (uint128 credit, uint128 pendingFee,) =
             midnight.updatePositionView(initial.market, _marketId(initial.market), address(adapter));
         sold = bound(sold, 1, credit);
@@ -7090,7 +7090,7 @@ contract MidnightAdapterTest is Test {
         midnight.setDefaultContinuousFee(address(loanToken), fee);
         Offer memory initial = freshPosition(TickLib.priceToTick(0.9e18, DEFAULT_TICK_SPACING));
         skip(bound(elapsed, 0, 7 days));
-        if (block.timestamp >= initial.market.maturity) setForceSellable(_marketId(initial.market));
+        if (block.timestamp >= initial.market.maturity) enableForceSellable(_marketId(initial.market));
         if (loss) this.realizeDefault(initial.market, ORACLE_PRICE_SCALE / 2);
         (uint128 credit,,) = midnight.updatePositionView(initial.market, _marketId(initial.market), address(adapter));
         sold = bound(sold, 1, credit);

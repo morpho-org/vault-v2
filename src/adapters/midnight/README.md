@@ -125,7 +125,7 @@ These timelocks are not hard guarantees on depositors' future interest, and the 
 
 ### Force-sellable markets
 
-The curator can mark a market as `forceSellable` through a timelock.
+The curator can call the timelocked `enableForceSellable` function to mark a market as force-sellable.
 This disables buys and permits sales that realize losses immediately, without reducing `netRate` to absorb them.
 These sales use the curator-set `minForceSellPrice` instead of `maxNetSellRate` and `shortfallAllowance`.
 This permits sales for fewer assets than the sold net credit after maturity.
@@ -147,7 +147,7 @@ The adapter reads roles directly from its `parentVault`:
 
 - **Curator**: Configures `maxTtm`, operational constraints (with timelocks when relaxing them), force-sellable markets, `skimRecipient`, and timelocks. Can submit market removals and revoke pending changes.
 - **Allocators**: Trade, withdraw repaid assets, manage sub-ratifiers, approve offers, and cancel offer approvals.
-- **Sentinels**: Withdraw repaid assets, revoke pending changes, decrease `maxTtm`, and unset `forceSellable`. Can disable sub-ratifiers and cancel offer approvals.
+- **Sentinels**: Withdraw repaid assets, revoke pending changes, decrease `maxTtm`, and call `disableForceSellable`. Can disable sub-ratifiers and cancel offer approvals.
 
 ## Midnight Enter Gates and Subgates
 
