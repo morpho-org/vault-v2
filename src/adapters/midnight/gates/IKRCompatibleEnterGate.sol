@@ -8,7 +8,7 @@ import {IIKRCompatibleEnterGate} from "./interfaces/IIKRCompatibleEnterGate.sol"
 
 /// @dev Uses a subgate and allows temporary admission to increase credit during forceDeallocate.
 /// @dev Any market, on any Midnight, can use this gate as its enterGate. The subgate's permissions apply to all of them.
-/// @dev roleSetter permanently registers adapter factories. The gate checks that the caller was deployed by a registered factory, not that the admitted account holds vault shares.
+/// @dev roleSetter permanently registers adapter factories. The gate checks that the caller was deployed by a registered factory.
 /// @dev An adapter created for a fake vault can admit any account because the fake vault controls the share balance check, but the adapter cannot sell credit it does not hold.
 /// @dev Registered adapter factories are trusted to always return true to isCreated on adapters they deployed, and their adapters must behave correctly. Otherwise, in-kind redemptions can be blocked even when admitEnabled is set to true.
 contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
