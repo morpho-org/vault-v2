@@ -19,9 +19,6 @@ In-kind redemptions therefore happen at a price of one asset per unit of credit,
 The vault also charges its `forceDeallocate` penalty.
 The shareholder can then withdraw from the vault to complete the in-kind redemption.
 
-The adapter bypasses its normal ratification checks only for offers it makes while the forced sale is in progress.
-Midnight calls the ratifier and enter gate through view calls, then calls the adapter's buyer callback to clear the bypass before transferring the loan token.
-
 ### Enter gates
 
 The adapter can be configured with an `enterGateFactory`, such as [IKRCompatibleEnterGateFactory](./gates/IKRCompatibleEnterGateFactory.sol).

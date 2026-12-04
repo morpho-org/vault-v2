@@ -492,8 +492,8 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         view
         returns (bytes32)
     {
-        // Only adapter-made offers can bypass ratification before the forced sale's onBuy clears the flag.
-        if (inForceDeallocate && offer.maker == address(this)) return CALLBACK_SUCCESS;
+        // Until onBuy clears the flag, Midnight only calls out via static calls, which cannot execute another take.
+        if (inForceDeallocate) return CALLBACK_SUCCESS;
         require(!liquidationLocked(IdLib.toId(offer.market)), SellInProgress());
         // Gates, RCF threshold, collaterals and durations will be checked in onBuy.
         require(offer.market.midnight == midnight, NotMidnight());
