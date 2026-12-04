@@ -103,6 +103,19 @@ contract GarbageSubRatifier {
     }
 }
 
+contract MidnightAdapterRatificationHarness is MidnightAdapter {
+    constructor(address vault, address midnight_, uint256[] memory durations)
+        MidnightAdapter(vault, midnight_, durations, address(0))
+    {}
+
+    function ratifyDuringForceDeallocate(Offer memory offer, address taker_) external returns (bytes32) {
+        inForceDeallocate = true;
+        bytes32 result = this.isRatified(offer, hex"", taker_);
+        inForceDeallocate = false;
+        return result;
+    }
+}
+
 contract SaleCallback {
     struct Action {
         address target;
@@ -1940,6 +1953,20 @@ contract MidnightAdapterTest is Test {
         bytes memory data = ratifierData(_root, signerAllocator);
         vm.expectRevert(IMidnightAdapterBase.IncorrectMaker.selector);
         adapter.isRatified(offer, data, taker);
+    }
+
+    function testRatifyForceDeallocateOnlyAdapterMaker() public {
+        MidnightAdapterRatificationHarness harness =
+            new MidnightAdapterRatificationHarness(address(parentVault), address(midnight), allDurations);
+        Offer memory offer = storedOffer;
+        offer.maker = address(harness);
+        offer.ratifier = address(harness);
+        offer.callback = address(0);
+        assertEq(harness.ratifyDuringForceDeallocate(offer, taker), CALLBACK_SUCCESS);
+
+        offer.maker = recipient;
+        vm.expectRevert(IMidnightAdapterBase.IncorrectMaker.selector);
+        harness.ratifyDuringForceDeallocate(offer, taker);
     }
 
     function testRatifyIncorrectCallbackAddress(uint256 seed) public {
