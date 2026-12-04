@@ -93,7 +93,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /* CONSTANTS */
 
-    uint256 internal constant MAX_MARKETS_LIMIT = 250;
+    uint256 public constant MAX_MARKETS_LIMIT = 250;
     uint256 public constant MAX_DURATIONS = 8;
 
     /* IMMUTABLES */
