@@ -56,7 +56,7 @@ Adapters report stable ids and keep the vault's allocation accounting aligned wi
   Its entries are distinct, and a market with zero allocation is absent from the list.
 - [`MarketIdsMidnightAdapter.spec`](specs/MarketIdsMidnightAdapter.spec) checks the Midnight adapter's market list.
   It has at most 250 entries, each listed market's stored index is its position in the list, and each listed market has a non-zero stored net credit.
-  The mutable admission limit `maxMarkets()` stays between 1 and 250, but may be below the current list length after a decrease.
+  The mutable admission limit `maxMarkets()` stays between 0 and 250, but may be below the current list length after a decrease. Zero blocks all new markets without affecting existing-market operations.
   These hold whatever the adapter's net credit in Midnight is.
 - [`NetCreditMidnightAdapter.spec`](specs/NetCreditMidnightAdapter.spec) checks that the adapter's net credit in Midnight never exceeds its stored net credit unless the market was force removed.
   It follows that a market with a non-zero stored net credit is listed.

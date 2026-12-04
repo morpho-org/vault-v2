@@ -132,7 +132,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     function asset() external view returns (address);
     function marketIds(uint256) external view returns (bytes32);
     function marketIdsLength() external view returns (uint256);
-    /// @dev New-market admission limit; the existing market count may exceed it after a decrease.
+    /// @dev New-market admission limit; zero blocks all new markets. The existing count may exceed it after a decrease.
     function maxMarkets() external view returns (uint256);
     function MAX_DURATIONS() external view returns (uint256);
     function midnight() external view returns (address);
@@ -163,7 +163,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     function decreaseMaxTtm(uint256 newMaxTtm) external;
     /// @dev Timelocked increase, up to 250 inclusive.
     function increaseMaxMarkets(uint256 newMaxMarkets) external;
-    /// @dev Curator or sentinel, immediate. May go below the existing market count, but not below 1.
+    /// @dev Curator or sentinel, immediate. May go below the existing market count, including to zero.
     function decreaseMaxMarkets(uint256 newMaxMarkets) external;
     function increaseShortfallAllowance(uint256 allowanceIncrease) external;
     function decreaseShortfallAllowance(uint256 allowanceDecrease) external;

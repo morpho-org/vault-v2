@@ -157,7 +157,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         address _enterGateFactory,
         uint256 _maxMarkets
     ) {
-        require(_maxMarkets != 0 && _maxMarkets <= MAX_MARKETS_LIMIT, InvalidMaxMarkets());
+        require(_maxMarkets <= MAX_MARKETS_LIMIT, InvalidMaxMarkets());
         maxMarkets = _maxMarkets;
         factory = msg.sender;
         asset = IVaultV2(_parentVault).asset();
@@ -275,7 +275,6 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     function decreaseMaxMarkets(uint256 newMaxMarkets) external {
         require(isCurator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
         require(newMaxMarkets <= maxMarkets, MaxMarketsTooHigh());
-        require(newMaxMarkets != 0, InvalidMaxMarkets());
         maxMarkets = newMaxMarkets;
         emit DecreaseMaxMarkets(msg.sender, newMaxMarkets);
     }

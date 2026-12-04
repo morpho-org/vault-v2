@@ -2111,7 +2111,7 @@ contract MidnightAdapterTest is Test {
     }
 
     function testIncreaseMaxMarketsAuthorized(uint256 oldMaxMarkets, uint256 newMaxMarkets) public {
-        oldMaxMarkets = bound(oldMaxMarkets, 1, 250);
+        oldMaxMarkets = bound(oldMaxMarkets, 0, 250);
         newMaxMarkets = bound(newMaxMarkets, oldMaxMarkets, 250);
         vm.prank(curator);
         adapter.decreaseMaxMarkets(oldMaxMarkets);
@@ -2127,7 +2127,7 @@ contract MidnightAdapterTest is Test {
 
     function testIncreaseMaxMarketsTimelock() public {
         vm.prank(curator);
-        adapter.decreaseMaxMarkets(1);
+        adapter.decreaseMaxMarkets(0);
         submitTimelock(IMidnightAdapterBase.increaseMaxMarkets.selector, 1 days);
         bytes memory data = abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (250));
         vm.prank(curator);
@@ -2136,7 +2136,7 @@ contract MidnightAdapterTest is Test {
         skip(1 days - 1);
         vm.expectRevert(IMidnightAdapterBase.TimelockNotExpired.selector);
         adapter.increaseMaxMarkets(250);
-        assertEq(adapter.maxMarkets(), 1, "unchanged before expiry");
+        assertEq(adapter.maxMarkets(), 0, "unchanged before expiry");
 
         skip(1);
         vm.expectEmit(address(adapter));
@@ -2173,7 +2173,7 @@ contract MidnightAdapterTest is Test {
     }
 
     function testDecreaseMaxMarketsImmediate(uint256 newMaxMarkets, bool asSentinel) public {
-        newMaxMarkets = bound(newMaxMarkets, 1, 250);
+        newMaxMarkets = bound(newMaxMarkets, 0, 250);
         submitTimelock(IMidnightAdapterBase.decreaseMaxMarkets.selector, 1 days);
         address caller = curator;
         if (asSentinel) {
@@ -2200,10 +2200,37 @@ contract MidnightAdapterTest is Test {
     }
 
     function testDecreaseMaxMarketsZero() public {
-        vm.expectRevert(IMidnightAdapterBase.InvalidMaxMarkets.selector);
+        Offer memory held = buy(7 days, 1e18);
         vm.prank(curator);
         adapter.decreaseMaxMarkets(0);
-        assertEq(adapter.maxMarkets(), 250, "unchanged cap");
+        assertEq(adapter.maxMarkets(), 0, "zero cap");
+        assertEq(adapter.marketIdsLength(), 1, "existing market preserved");
+
+        Offer memory next = makeBuyOffer(14 days, 1e18, MAX_TICK);
+        next.expiry += 1 days;
+        midnight.supplyCollateral(next.market, 0, next.maxUnits, taker);
+        midnight.supplyCollateral(next.market, 1, next.maxUnits, taker);
+        vm.expectRevert(IMidnightAdapterBase.TooManyMarkets.selector);
+        take(next);
+
+        buyAdditionalCredit(held.market, 1e18);
+        deal(address(loanToken), address(this), 0.5e18);
+        forceDeallocate(held.market, 0.5e18);
+        assertEq(midnight.credit(_marketId(held.market), address(this)), 0.5e18, "in-kind credit");
+        sellUnits(held.market, 1.5e18, MAX_TICK);
+        assertEq(adapter.marketIdsLength(), 0, "existing market exited");
+        vm.expectRevert(IMidnightAdapterBase.TooManyMarkets.selector);
+        take(next);
+
+        submitTimelock(IMidnightAdapterBase.increaseMaxMarkets.selector, 1 days);
+        vm.prank(curator);
+        adapter.submit(abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (1)));
+        vm.expectRevert(IMidnightAdapterBase.TimelockNotExpired.selector);
+        adapter.increaseMaxMarkets(1);
+        skip(1 days);
+        adapter.increaseMaxMarkets(1);
+        take(next);
+        assertMarkets([_marketId(next.market)]);
     }
 
     /* MAX TTM */
@@ -2520,10 +2547,26 @@ contract MidnightAdapterTest is Test {
 
     function testConstructorInvalidMaxMarkets() public {
         vm.expectRevert(IMidnightAdapterBase.InvalidMaxMarkets.selector);
-        factory.createMidnightAdapter(address(parentVault), allDurations, address(0), 0, bytes32(0));
-
-        vm.expectRevert(IMidnightAdapterBase.InvalidMaxMarkets.selector);
         factory.createMidnightAdapter(address(parentVault), allDurations, address(0), 251, bytes32(0));
+    }
+
+    function testConstructorZeroMaxMarkets() public {
+        adapter = IMidnightAdapter(
+            factory.createMidnightAdapter(address(parentVault), allDurations, address(0), 0, bytes32(0))
+        );
+        storedOffer.maker = address(adapter);
+        storedOffer.ratifier = address(adapter);
+        disableDurationCaps(adapter);
+        setUpMaxTtm(type(uint32).max);
+        addSubRatifier(adapter, address(priceRatifier));
+        assertEq(adapter.maxMarkets(), 0, "initial zero cap");
+        assertEq(adapter.marketIdsLength(), 0, "empty adapter");
+
+        Offer memory offer = makeBuyOffer(7 days, 1e18, MAX_TICK);
+        midnight.supplyCollateral(offer.market, 0, offer.maxUnits, taker);
+        midnight.supplyCollateral(offer.market, 1, offer.maxUnits, taker);
+        vm.expectRevert(IMidnightAdapterBase.TooManyMarkets.selector);
+        take(offer);
     }
 
     function testConstructorDurationTooHigh(uint256 value) public {
@@ -3349,7 +3392,7 @@ contract MidnightAdapterTest is Test {
         Offer memory second = buy(14 days, 1e18);
         Offer memory third = buy(21 days, 1e18);
         vm.prank(curator);
-        adapter.decreaseMaxMarkets(1);
+        adapter.decreaseMaxMarkets(0);
 
         forceRemove(_marketId(third.market));
         assertEq(adapter.marketIdsLength(), 2, "force remove while over cap");
