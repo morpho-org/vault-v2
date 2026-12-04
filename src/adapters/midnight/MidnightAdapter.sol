@@ -467,6 +467,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
             inForceDeallocate = true;
             // Skip onSell since we are already in a deallocate call.
             // Use onBuy to unadmit the buyer before Midnight transfers the loan token.
+            // Midnight cannot call isRatified again, or in another context, before onBuy clears the inForceDeallocate flag.
             // forge-lint: disable-next-item(reentrancy-no-eth) onBuy only clears transient state during forceDeallocate.
             IMidnight(midnight).take(offer, hex"", assets, taker, address(0), address(this), hex"");
 
@@ -492,7 +493,6 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         view
         returns (bytes32)
     {
-        // Midnight cannot call isRatified again, or in another context, before onBuy clears the flag.
         if (inForceDeallocate) return CALLBACK_SUCCESS;
         require(!liquidationLocked(IdLib.toId(offer.market)), SellInProgress());
         // Gates, RCF threshold, collaterals and durations will be checked in onBuy.
