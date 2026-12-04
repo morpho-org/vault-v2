@@ -120,8 +120,6 @@ The curator can constrain allocator trades through these settings:
 Only `minForceSellPrice` is set per market.
 The other three settings are set for the whole adapter.
 
-`shortfallAllowance` only limits sales below amortized value. Allocators can still accrue early, or lose to a counterparty, the part of a market's remaining interest that is above `minNetBuyRate`, which defaults to 0. With `maxNetSellRate <= minNetBuyRate`, buying then selling cannot lose assets.
-
 `decreaseMinNetBuyRate`, `increaseMaxNetSellRate` and `increaseShortfallAllowance` are timelocked. Their opposite-direction functions are curator-only and immediate. `setMinForceSellPrice` is curator-only and immediate in either direction.
 These timelocks are not hard guarantees on depositors' future interest, and the adapter does not need them to be noncustodial.
 
