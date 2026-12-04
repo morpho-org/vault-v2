@@ -78,7 +78,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 ///
 /// TIMELOCKS
 /// @dev Before adding the adapter to the vault, its timelocks must be properly set and no unsafe actions may be pending.
-/// @dev To preserve the vault's non-custodial guarantees, increaseMaxTtm, setForceSellable and forceRemove must be timelocked long enough for depositors to exit.
+/// @dev To preserve the vault's non-custodial guarantees, increaseMaxMarkets, increaseMaxTtm, setForceSellable and forceRemove must be timelocked long enough for depositors to exit.
 /// @dev The system is the same as the one used in VaultV2. Dev comments in VaultV2.sol on timelocks also apply here.
 ///
 /// TOKEN REQUIREMENTS
@@ -93,8 +93,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /* CONSTANTS */
 
-    /// @dev Fillable with dust takes.
-    uint256 public constant MAX_MARKETS = 250;
+    uint256 public constant MAX_MARKETS_LIMIT = 250;
     uint256 public constant MAX_DURATIONS = 8;
 
     /* IMMUTABLES */
@@ -135,6 +134,8 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     /// @dev Net credit last reported to the vault's caps.
     mapping(bytes32 marketId => MarketData) public marketData;
 
+    /// @dev Starts at zero. Admission limit, not a bound on marketIds.length after a decrease. Fillable with dust takes.
+    uint256 public maxMarkets;
     uint128 public maxTtm;
     /// @dev Minimum net rate implied by a maker or taker buy, relative to the paid assets.
     uint128 public minNetBuyRate;
@@ -254,6 +255,21 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     }
 
     /* TIMELOCKED CURATOR SETTINGS */
+
+    function increaseMaxMarkets(uint256 newMaxMarkets) external {
+        timelocked();
+        require(newMaxMarkets >= maxMarkets, MaxMarketsTooLow());
+        require(newMaxMarkets <= MAX_MARKETS_LIMIT, InvalidMaxMarkets());
+        maxMarkets = newMaxMarkets;
+        emit IncreaseMaxMarkets(newMaxMarkets);
+    }
+
+    function decreaseMaxMarkets(uint256 newMaxMarkets) external {
+        require(isCurator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
+        require(newMaxMarkets <= maxMarkets, MaxMarketsTooHigh());
+        maxMarkets = newMaxMarkets;
+        emit DecreaseMaxMarkets(msg.sender, newMaxMarkets);
+    }
 
     function increaseMaxTtm(uint256 newMaxTtm) external {
         timelocked();
@@ -548,9 +564,9 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                 // Can revert if pre-buy amortized credit and buyerAssets are both 0.
                 _marketData.netRate = (newNetCredit - amortizedValue).mulDivDown(WAD, amortizedValue * ttm).toUint64();
                 if (oldNetCredit == 0) {
-                    require(marketIds.length < MAX_MARKETS, TooManyMarkets());
+                    require(marketIds.length < maxMarkets, TooManyMarkets());
                     _marketData.maturity = market.maturity.toUint40();
-                    // forge-lint: disable-next-item(unsafe-typecast) marketIds.length < MAX_MARKETS.
+                    // forge-lint: disable-next-item(unsafe-typecast) marketIds.length < maxMarkets <= MAX_MARKETS_LIMIT.
                     _marketData.index = uint8(marketIds.length);
                     marketIds.push(id);
                 }
@@ -856,7 +872,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                 netRate = _marketData.netRate;
             }
             // Cannot overflow: numerator (uint128 * WAD) and denominator (WAD + uint64 * uint40) are << 2^256.
-            // Each iteration adds at most netCredit (uint128) and there are at most MAX_MARKETS additions, so assets does not overflow either.
+            // Each iteration adds at most netCredit (uint128) and there are at most MAX_MARKETS_LIMIT additions, so assets does not overflow either.
             unchecked {
                 assets += netCredit * WAD / (WAD + netRate * maturity.zeroFloorSub(block.timestamp));
             }

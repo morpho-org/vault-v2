@@ -42,6 +42,8 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     event DecreaseMinNetBuyRate(uint256 newMinNetBuyRate);
     event IncreaseMaxTtm(uint256 newMaxTtm);
     event DecreaseMaxTtm(address indexed sender, uint256 newMaxTtm);
+    event IncreaseMaxMarkets(uint256 newMaxMarkets);
+    event DecreaseMaxMarkets(address indexed sender, uint256 newMaxMarkets);
     event IncreaseShortfallAllowance(uint256 newShortfallAllowance);
     event DecreaseShortfallAllowance(uint256 newShortfallAllowance);
     event IncreaseMaxNetSellRate(uint256 newMaxNetSellRate);
@@ -90,6 +92,9 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     error IncorrectMaker();
     error IncorrectReceiver();
     error InvalidLength();
+    error InvalidMaxMarkets();
+    error MaxMarketsTooHigh();
+    error MaxMarketsTooLow();
     error LoanAssetMismatch();
     error MaxTtmTooHigh();
     error MaxTtmTooLow();
@@ -123,7 +128,9 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     function asset() external view returns (address);
     function marketIds(uint256) external view returns (bytes32);
     function marketIdsLength() external view returns (uint256);
-    function MAX_MARKETS() external view returns (uint256);
+    /// @dev Starts at zero, blocking all new markets until a timelocked increase. The existing count may exceed it after a decrease.
+    function maxMarkets() external view returns (uint256);
+    function MAX_MARKETS_LIMIT() external view returns (uint256);
     function MAX_DURATIONS() external view returns (uint256);
     function midnight() external view returns (address);
     function enterGateFactory() external view returns (address);
@@ -151,6 +158,10 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     function decreaseMinNetBuyRate(uint256 newMinNetBuyRate) external;
     function increaseMaxTtm(uint256 newMaxTtm) external;
     function decreaseMaxTtm(uint256 newMaxTtm) external;
+    /// @dev Timelocked increase, up to 250 inclusive.
+    function increaseMaxMarkets(uint256 newMaxMarkets) external;
+    /// @dev Curator or sentinel, immediate. May go below the existing market count, including to zero.
+    function decreaseMaxMarkets(uint256 newMaxMarkets) external;
     function increaseShortfallAllowance(uint256 allowanceIncrease) external;
     function decreaseShortfallAllowance(uint256 allowanceDecrease) external;
     function increaseMaxNetSellRate(uint256 newMaxNetSellRate) external;

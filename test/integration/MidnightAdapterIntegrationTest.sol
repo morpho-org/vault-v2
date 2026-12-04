@@ -79,6 +79,7 @@ contract MidnightAdapterIntegrationTest is BaseTest {
         setterRatifier = ISetterRatifier(deployCode("SetterRatifier.sol:SetterRatifier", abi.encode(address(midnight))));
 
         _submitAndSet(address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (90 days)));
+        _submitAndSet(address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (250)));
 
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.addAdapter, (address(adapter))));
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.setIsAllocator, (address(adapter), true)));
@@ -362,6 +363,7 @@ contract MidnightAdapterIntegrationTest is BaseTest {
         vm.stopPrank();
 
         _submitAndSet(address(gatedAdapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (90 days)));
+        _submitAndSet(address(gatedAdapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (250)));
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.addAdapter, (address(gatedAdapter))));
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.setIsAllocator, (address(gatedAdapter), true)));
         _submitAndSet(

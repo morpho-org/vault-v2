@@ -31,7 +31,7 @@ Registered adapter factories are trusted to always return true to `isCreated` on
 ### Timelocked settings
 
 The adapter has its own [timelock system](../../../README.md#timelocks), with the same flow as the vault.
-Decreasing `minNetBuyRate`, increasing `maxNetSellRate`, `shortfallAllowance` or `maxTtm`, enabling `forceSellable`, force-removing a market, setting `skimRecipient`, changing a timelock duration and abdicating a timelocked function are timelocked.
+Decreasing `minNetBuyRate`, increasing `maxNetSellRate`, `shortfallAllowance`, `maxTtm` or `maxMarkets`, enabling `forceSellable`, force-removing a market, setting `skimRecipient`, changing a timelock duration and abdicating a timelocked function are timelocked.
 Increasing [caps](#caps) or [duration caps](#duration-caps) goes through the vault's timelocks.
 These delays ensure that depositors can always withdraw their assets before any critical configuration change takes effect.
 
@@ -67,6 +67,9 @@ The adapter cannot be used as liquidity adapter.
 Net credit is the credit due at maturity after pending Midnight fees.
 An active market is a market where the adapter stores non-zero net credit.
 The adapter tracks at most 250 active markets.
+Within that bound, `maxMarkets()` limits the admission of new markets. It starts at zero, so curators must submit and execute a timelocked `increaseMaxMarkets` to enable new markets, as with `maxTtm`.
+
+Increasing the limit with `increaseMaxMarkets` is timelocked. The curator or a sentinel can immediately lower it with `decreaseMaxMarkets`, including below the current active-market count or to zero. A decrease does not remove any positions or immediately reduce the gas needed to value them. While at or above the limit, entering a new market reverts with `TooManyMarkets`; buys in already-held markets, sales, withdrawals, in-kind redemption and force removal remain available. New markets can be entered again once the active-market count is strictly below `maxMarkets()`. A zero limit blocks all new markets, even on an empty adapter, until a timelocked increase opens admission.
 
 `realAssets` returns the total amortized net credit across active markets.
 For each market, the adapter amortizes net credit using `netRate`, a simple interest rate, over the time left before maturity (`ttm`):
@@ -145,9 +148,9 @@ The `skimRecipient` can call `skim` to collect any token held by the adapter, in
 
 The adapter reads roles directly from its `parentVault`:
 
-- **Curator**: Configures `maxTtm`, operational constraints (with timelocks when relaxing them), force-sellable markets, `skimRecipient`, and timelocks. Can submit market removals and revoke pending changes.
+- **Curator**: Configures `maxTtm`, `maxMarkets`, operational constraints (with timelocks when relaxing them), force-sellable markets, `skimRecipient`, and timelocks. Can submit market removals and revoke pending changes.
 - **Allocators**: Trade, withdraw repaid assets, manage sub-ratifiers, approve offers, and cancel offer approvals.
-- **Sentinels**: Withdraw repaid assets, revoke pending changes, decrease `maxTtm`, and unset `forceSellable`. Can disable sub-ratifiers and cancel offer approvals.
+- **Sentinels**: Withdraw repaid assets, revoke pending changes, decrease `maxTtm` and `maxMarkets`, and unset `forceSellable`. Can disable sub-ratifiers and cancel offer approvals.
 
 ## Midnight Enter Gates and Subgates
 
