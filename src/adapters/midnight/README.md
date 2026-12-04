@@ -66,7 +66,8 @@ The adapter cannot be used as liquidity adapter.
 
 Net credit is the credit due at maturity after pending Midnight fees.
 An active market is a market where the adapter stores non-zero net credit.
-The adapter's `maxMarkets()` is a new-market admission limit, initially zero. Curators must submit and execute a timelocked `increaseMaxMarkets` to enable new markets, as with `maxTtm`. The absolute limit remains 250 because market indexes fit in a `uint8`.
+The adapter tracks at most 250 active markets.
+Within that bound, `maxMarkets()` limits the admission of new markets. It starts at zero, so curators must submit and execute a timelocked `increaseMaxMarkets` to enable new markets, as with `maxTtm`.
 
 Increasing the limit with `increaseMaxMarkets` is timelocked. The curator or a sentinel can immediately lower it with `decreaseMaxMarkets`, including below the current active-market count or to zero. A decrease does not remove any positions or immediately reduce the gas needed to value them. While at or above the limit, entering a new market reverts with `TooManyMarkets`; buys in already-held markets, sales, withdrawals, in-kind redemption and force removal remain available. New markets can be entered again once the active-market count is strictly below `maxMarkets()`. A zero limit blocks all new markets, even on an empty adapter, until a timelocked increase opens admission.
 
