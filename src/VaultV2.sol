@@ -30,7 +30,7 @@ import {IReceiveSharesGate, ISendSharesGate, IReceiveAssetsGate, ISendAssetsGate
 /// SHARE PRICE
 /// @dev The share price can go down if the vault incurs some losses.
 /// @dev To get some additional bounds on the share price upon interactions, a check must be performed on top.
-/// @dev Interest and losses are accounted for at the first call to accrueInterest in a transaction. deallocate does not accrue, and forceDeallocate deallocates before accruing.
+/// @dev Interest and losses are accounted for at the first call to accrueInterest in a transaction. deallocate does not accrue, and forceDeallocate deallocates before accruing in withdraw.
 /// @dev Donations increase the share price but not faster than the maxRate.
 /// @dev The vault has 1 virtual asset and a decimal offset of max(0, 18 - assetDecimals). In order to protect against inflation attacks, the vault might need to be seeded with an initial deposit. See https://docs.openzeppelin.com/contracts/5.x/erc4626#inflation-attack
 /// @dev Adapters may incur small dust losses due to rounding errors. If repeated, and the vault has very few assets, these could potentially lead to an abnormal deflation of the share price. To mitigate this risk, the vault should be seeded with a sufficient amount of assets to ensure that each interaction results in very small relative changes to the share price.
