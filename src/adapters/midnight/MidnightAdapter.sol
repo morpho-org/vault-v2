@@ -786,6 +786,14 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         return marketIds.length;
     }
 
+    function marketIdsAndNetCredits() external view returns (bytes32[] memory ids_, uint256[] memory netCredits) {
+        ids_ = marketIds;
+        netCredits = new uint256[](ids_.length);
+        for (uint256 i; i < ids_.length; i++) {
+            netCredits[i] = marketData[ids_[i]].netCredit;
+        }
+    }
+
     /// @dev Returns the ids that the vault caps for the market: the adapter, the family (collateral params, RCF threshold, liquidator gate and enter gate), and each collateral token.
     /// @dev The ids ignore maturity, so markets differing only by maturity share caps.
     /// @dev Regardless of id caps, adapters that use IKRCompatibleEnterGateFactory as enterGateFactory will only enter ungated markets or markets with gates that allow in-kind redemptions.

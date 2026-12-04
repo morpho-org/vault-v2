@@ -328,6 +328,9 @@ contract MidnightAdapterTest is Test {
     function testEmptyAdapter() public {
         assertEq(adapter.realAssets(), 0, "realAssets");
         assertEq(adapter.marketIdsLength(), 0, "marketIdsLength");
+        (bytes32[] memory marketIds, uint256[] memory netCredits) = adapter.marketIdsAndNetCredits();
+        assertEq(marketIds.length, 0, "market ids");
+        assertEq(netCredits.length, 0, "net credits");
         assertEq(adapter.MAX_MARKETS(), 250, "MAX_MARKETS");
         assertEq(adapter.MAX_DURATIONS(), 8, "MAX_DURATIONS");
         skip(100);
@@ -361,6 +364,22 @@ contract MidnightAdapterTest is Test {
 
         sell(first.market, 1e18);
         assertEq(adapter.marketData(_marketId(second.market)).index, 0, "updated index");
+    }
+
+    function testGetMarketIdsAndNetCredits() public {
+        Offer memory first = buy(1 days, 1e18);
+        Offer memory second = buy(7 days, 2e18);
+
+        (bytes32[] memory marketIds, uint256[] memory netCredits) = adapter.marketIdsAndNetCredits();
+
+        assertEq(marketIds.length, 2, "market ids");
+        assertEq(netCredits.length, 2, "net credits");
+        for (uint256 i; i < marketIds.length; i++) {
+            assertEq(marketIds[i], adapter.marketIds(i), "market id");
+            assertEq(netCredits[i], adapter.marketData(marketIds[i]).netCredit, "net credit");
+        }
+        assertEq(marketIds[0], _marketId(first.market), "first market");
+        assertEq(marketIds[1], _marketId(second.market), "second market");
     }
 
     /* TIMELOCKS */
