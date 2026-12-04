@@ -467,6 +467,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
             inForceDeallocate = true;
             // Skip onSell since we are already in a deallocate call.
             // Use onBuy to unadmit the buyer before Midnight transfers the loan token.
+            // Midnight cannot call isRatified again, or in another context, before onBuy clears the inForceDeallocate flag.
             // forge-lint: disable-next-item(reentrancy-no-eth) onBuy only clears transient state during forceDeallocate.
             IMidnight(midnight).take(offer, hex"", assets, taker, address(0), address(this), hex"");
 
