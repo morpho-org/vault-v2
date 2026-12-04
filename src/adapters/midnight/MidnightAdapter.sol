@@ -66,7 +66,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev Durations can be used to cap the amount of credit above specific TTMs.
 /// @dev The caps of a duration are the vault's caps of the id keccak256(abi.encode("this/duration", adapter, duration)).
 /// @dev A position counts toward every duration <= its current remaining time to maturity.
-/// @dev Neither the vault nor the adapter stores duration allocations. On each buy, the adapter recomputes the affected allocations with durationAllocations and enforces the caps.
+/// @dev The vault does not store duration allocations. On each buy, the adapter recomputes the affected allocations with durationAllocations and enforces the caps.
 /// @dev The adapter checks these caps against the stored net credit, which is an upper bound of the exposure at each check.
 /// @dev Unlike the vault's ids, duration ids do not require a non-zero allocation on deallocation.
 /// @dev A duration of 0 can effectively always be used, through adapterId, since it means capping all Midnight markets.
