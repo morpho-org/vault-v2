@@ -39,7 +39,7 @@ function arbitraryAllocations(uint256 length) returns uint256[] {
     return allocations;
 }
 
-// Prove that the mutable admission limit stays at most 250.
+// Prove that the mutable admission limit starts at zero and stays at most 250.
 strong invariant maxMarketsBounded()
     maxMarkets() <= 250;
 

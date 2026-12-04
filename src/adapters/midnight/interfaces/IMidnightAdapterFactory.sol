@@ -12,8 +12,7 @@ interface IMidnightAdapterFactory {
         uint256[] durations,
         bytes32 preSalt,
         address indexed midnightAdapter,
-        address enterGateFactory,
-        uint256 maxMarkets
+        address enterGateFactory
     );
 
     /* FUNCTIONS */
@@ -24,7 +23,6 @@ interface IMidnightAdapterFactory {
         address parentVault,
         uint256[] calldata durations,
         address enterGateFactory,
-        uint256 maxMarkets,
         bytes32 preSalt
     ) external returns (address);
 }

@@ -72,14 +72,14 @@ contract MidnightAdapterIntegrationTest is BaseTest {
         IMidnightAdapterFactory factory = IMidnightAdapterFactory(
             deployCode("MidnightAdapterFactory.sol:MidnightAdapterFactory", abi.encode(address(midnight)))
         );
-        adapter =
-            IMidnightAdapter(factory.createMidnightAdapter(address(vault), durations, address(0), 250, bytes32(0)));
+        adapter = IMidnightAdapter(factory.createMidnightAdapter(address(vault), durations, address(0), bytes32(0)));
         priceSubRatifier = IMidnightAdapterPriceRatifierV1(
             deployCode("MidnightAdapterPriceRatifierV1.sol:MidnightAdapterPriceRatifierV1")
         );
         setterRatifier = ISetterRatifier(deployCode("SetterRatifier.sol:SetterRatifier", abi.encode(address(midnight))));
 
         _submitAndSet(address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (90 days)));
+        _submitAndSet(address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (250)));
 
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.addAdapter, (address(adapter))));
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.setIsAllocator, (address(adapter), true)));
@@ -339,9 +339,8 @@ contract MidnightAdapterIntegrationTest is BaseTest {
         );
         uint256[] memory durations = new uint256[](1);
         durations[0] = 7 days;
-        IMidnightAdapter gatedAdapter = IMidnightAdapter(
-            factory.createMidnightAdapter(address(vault), durations, enterGateFactory, 250, bytes32(0))
-        );
+        IMidnightAdapter gatedAdapter =
+            IMidnightAdapter(factory.createMidnightAdapter(address(vault), durations, enterGateFactory, bytes32(0)));
         IWhitelistEnterSubGateFactory subGateFactory =
             IWhitelistEnterSubGateFactory(deployCode("WhitelistEnterSubGateFactory.sol:WhitelistEnterSubGateFactory"));
         IWhitelistEnterSubGate subGate =
@@ -364,6 +363,7 @@ contract MidnightAdapterIntegrationTest is BaseTest {
         vm.stopPrank();
 
         _submitAndSet(address(gatedAdapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (90 days)));
+        _submitAndSet(address(gatedAdapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (250)));
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.addAdapter, (address(gatedAdapter))));
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.setIsAllocator, (address(gatedAdapter), true)));
         _submitAndSet(

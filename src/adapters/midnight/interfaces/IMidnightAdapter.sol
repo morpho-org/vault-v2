@@ -28,11 +28,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     /* EVENTS */
 
     event Constructor(
-        address indexed parentVault,
-        address indexed midnight,
-        uint256[] durations,
-        address enterGateFactory,
-        uint256 maxMarkets
+        address indexed parentVault, address indexed midnight, uint256[] durations, address enterGateFactory
     );
     event Submit(bytes4 indexed selector, bytes data, uint256 executableAt);
     event Revoke(address indexed sender, bytes4 indexed selector, bytes data);
@@ -132,7 +128,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     function asset() external view returns (address);
     function marketIds(uint256) external view returns (bytes32);
     function marketIdsLength() external view returns (uint256);
-    /// @dev New-market admission limit; zero blocks all new markets. The existing count may exceed it after a decrease.
+    /// @dev Starts at zero, blocking all new markets until a timelocked increase. The existing count may exceed it after a decrease.
     function maxMarkets() external view returns (uint256);
     function MAX_DURATIONS() external view returns (uint256);
     function midnight() external view returns (address);

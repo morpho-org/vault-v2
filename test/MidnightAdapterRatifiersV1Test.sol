@@ -571,7 +571,7 @@ contract MidnightAdapterRateRatifierV1IntegrationTest is Test {
         IMidnightAdapter adapter = IMidnightAdapter(
             deployCode(
                 "MidnightAdapter.sol:MidnightAdapter",
-                abi.encode(address(vault), address(midnight), durations, address(0), 250)
+                abi.encode(address(vault), address(midnight), durations, address(0))
             )
         );
         bytes32 durationId = keccak256(abi.encode("this/duration", address(adapter), durations[0]));
@@ -579,6 +579,8 @@ contract MidnightAdapterRateRatifierV1IntegrationTest is Test {
         vault.setAbsoluteCap(durationId, type(uint128).max);
         adapter.submit(abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (30 days)));
         adapter.increaseMaxTtm(30 days);
+        adapter.submit(abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (250)));
+        adapter.increaseMaxMarkets(250);
         MidnightAdapterRateRatifierV1 ratifier = new MidnightAdapterRateRatifierV1();
         adapter.setIsSubRatifier(address(ratifier), true);
         deal(address(loanToken), address(vault), 1e24);

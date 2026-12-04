@@ -134,7 +134,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     /// @dev Net credit last reported to the vault's caps.
     mapping(bytes32 marketId => MarketData) public marketData;
 
-    /// @dev Admission limit, not a bound on marketIds.length after a decrease. Fillable with dust takes.
+    /// @dev Starts at zero. Admission limit, not a bound on marketIds.length after a decrease. Fillable with dust takes.
     uint256 public maxMarkets;
     uint128 public maxTtm;
     /// @dev Minimum net rate implied by a maker or taker buy, relative to the paid assets.
@@ -150,15 +150,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /* CONSTRUCTOR */
 
-    constructor(
-        address _parentVault,
-        address _midnight,
-        uint256[] memory _durations,
-        address _enterGateFactory,
-        uint256 _maxMarkets
-    ) {
-        require(_maxMarkets <= MAX_MARKETS_LIMIT, InvalidMaxMarkets());
-        maxMarkets = _maxMarkets;
+    constructor(address _parentVault, address _midnight, uint256[] memory _durations, address _enterGateFactory) {
         factory = msg.sender;
         asset = IVaultV2(_parentVault).asset();
         parentVault = _parentVault;
@@ -176,7 +168,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         }
         packedDurations = PackedDurationsLib.pack(_durations);
         durationsLength = _durations.length;
-        emit Constructor(_parentVault, _midnight, _durations, _enterGateFactory, _maxMarkets);
+        emit Constructor(_parentVault, _midnight, _durations, _enterGateFactory);
     }
 
     /* MULTICALL */

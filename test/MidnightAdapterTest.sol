@@ -203,7 +203,6 @@ contract MidnightAdapterTest is Test {
 
     uint256 internal constant MIN_TEST_ASSETS = 10;
     uint256 internal constant MAX_TEST_ASSETS = 1e24;
-    uint256 internal constant DEFAULT_MAX_MARKETS = 250;
 
     uint256[] internal allDurations = [1 days, 7 days, 30 days, 90 days, 180 days];
     uint256 internal discountTick = TickLib.priceToTick(0.95e18, DEFAULT_TICK_SPACING);
@@ -230,13 +229,11 @@ contract MidnightAdapterTest is Test {
         parentVault = new VaultV2Mock(address(loanToken), owner, curator, signerAllocator, address(0));
 
         factory = new MidnightAdapterFactory(address(midnight));
-        adapter = IMidnightAdapter(
-            factory.createMidnightAdapter(
-                address(parentVault), allDurations, address(0), DEFAULT_MAX_MARKETS, bytes32(0)
-            )
-        );
+        adapter =
+            IMidnightAdapter(factory.createMidnightAdapter(address(parentVault), allDurations, address(0), bytes32(0)));
         disableDurationCaps(adapter);
         setUpMaxTtm(type(uint32).max);
+        setUpMaxMarkets(adapter, 250);
         // Sales below face value are blocked by default. Tests of the limit itself set it back.
         setMaxNetSellRate(type(uint64).max);
         // Sales with a shortfall are blocked by default. Tests of the limit itself set it back.
@@ -1724,18 +1721,14 @@ contract MidnightAdapterTest is Test {
 
     function testMaxNetSellRateDefault() public {
         MidnightAdapter newAdapter = MidnightAdapter(
-            factory.createMidnightAdapter(
-                address(parentVault), allDurations, address(0), DEFAULT_MAX_MARKETS, bytes32("default")
-            )
+            factory.createMidnightAdapter(address(parentVault), allDurations, address(0), bytes32("default"))
         );
         assertEq(newAdapter.maxNetSellRate(), 0, "sales below face value blocked by default");
     }
 
     function testShortfallAllowanceDefault() public {
         MidnightAdapter newAdapter = MidnightAdapter(
-            factory.createMidnightAdapter(
-                address(parentVault), allDurations, address(0), DEFAULT_MAX_MARKETS, bytes32("default")
-            )
+            factory.createMidnightAdapter(address(parentVault), allDurations, address(0), bytes32("default"))
         );
         assertEq(newAdapter.shortfallAllowance(), 0, "sales with shortfall blocked by default");
     }
@@ -2400,7 +2393,7 @@ contract MidnightAdapterTest is Test {
         bytes32 initCodeHash = keccak256(
             abi.encodePacked(
                 type(MidnightAdapter).creationCode,
-                abi.encode(address(newVault), address(midnight), allDurations, address(0), DEFAULT_MAX_MARKETS)
+                abi.encode(address(newVault), address(midnight), allDurations, address(0))
             )
         );
         bytes32 salt = keccak256(abi.encode(preSalt, address(this)));
@@ -2408,10 +2401,9 @@ contract MidnightAdapterTest is Test {
             address(uint160(uint256(keccak256(abi.encodePacked(uint8(0xff), address(factory), salt, initCodeHash)))));
         vm.expectEmit(address(factory));
         emit IMidnightAdapterFactory.CreateMidnightAdapter(
-            address(this), address(newVault), allDurations, preSalt, expected, address(0), DEFAULT_MAX_MARKETS
+            address(this), address(newVault), allDurations, preSalt, expected, address(0)
         );
-        address newAdapter =
-            factory.createMidnightAdapter(address(newVault), allDurations, address(0), DEFAULT_MAX_MARKETS, preSalt);
+        address newAdapter = factory.createMidnightAdapter(address(newVault), allDurations, address(0), preSalt);
 
         assertEq(newAdapter, expected, "expected address");
         assertTrue(factory.isCreated(newAdapter), "isCreated");
@@ -2420,30 +2412,29 @@ contract MidnightAdapterTest is Test {
         assertEq(IMidnightAdapter(newAdapter).midnight(), address(midnight), "midnight");
         assertEq(IMidnightAdapter(newAdapter).durations(), allDurations, "durations");
         assertEq(IMidnightAdapter(newAdapter).maxTtm(), 0, "default maxTtm");
+        assertEq(IMidnightAdapter(newAdapter).maxMarkets(), 0, "default maxMarkets");
         assertTrue(midnight.isAuthorized(newAdapter, newAdapter), "adapter is its own ratifier");
 
         vm.expectRevert();
-        factory.createMidnightAdapter(address(newVault), allDurations, address(0), DEFAULT_MAX_MARKETS, preSalt);
+        factory.createMidnightAdapter(address(newVault), allDurations, address(0), preSalt);
 
         bytes32 differentPreSalt = bytes32(uint256(preSalt) ^ 1);
-        address otherAdapter = factory.createMidnightAdapter(
-            address(newVault), allDurations, address(0), DEFAULT_MAX_MARKETS, differentPreSalt
-        );
+        address otherAdapter =
+            factory.createMidnightAdapter(address(newVault), allDurations, address(0), differentPreSalt);
         assertTrue(otherAdapter != newAdapter, "different preSalts create different adapters");
         assertTrue(factory.isCreated(newAdapter), "first adapter registered");
         assertTrue(factory.isCreated(otherAdapter), "different preSalt adapter registered");
 
         address otherCaller = makeAddr("other");
         vm.prank(otherCaller);
-        address otherCallerAdapter =
-            factory.createMidnightAdapter(address(newVault), allDurations, address(0), DEFAULT_MAX_MARKETS, preSalt);
+        address otherCallerAdapter = factory.createMidnightAdapter(address(newVault), allDurations, address(0), preSalt);
         assertTrue(otherCallerAdapter != newAdapter, "different callers create different adapters");
         assertTrue(factory.isCreated(otherCallerAdapter), "other caller adapter registered");
 
         uint256[] memory singleDuration = new uint256[](1);
         singleDuration[0] = allDurations[0];
         address otherDurationsAdapter =
-            factory.createMidnightAdapter(address(newVault), singleDuration, address(0), DEFAULT_MAX_MARKETS, preSalt);
+            factory.createMidnightAdapter(address(newVault), singleDuration, address(0), preSalt);
         assertTrue(otherDurationsAdapter != newAdapter, "different durations create different adapters");
         assertEq(IMidnightAdapter(otherDurationsAdapter).durations(), singleDuration, "durations");
         assertTrue(factory.isCreated(otherDurationsAdapter), "other durations adapter registered");
@@ -2461,19 +2452,8 @@ contract MidnightAdapterTest is Test {
     function testFactoryAllowsZeroEnterGateFactory() public {
         MidnightAdapterFactory newFactory = new MidnightAdapterFactory(address(midnight));
 
-        address created = newFactory.createMidnightAdapter(
-            address(parentVault), allDurations, address(0), DEFAULT_MAX_MARKETS, bytes32(0)
-        );
+        address created = newFactory.createMidnightAdapter(address(parentVault), allDurations, address(0), bytes32(0));
         assertEq(IMidnightAdapter(created).enterGateFactory(), address(0));
-    }
-
-    function testFactoryDifferentMaxMarkets(bytes32 preSalt) public {
-        address first = factory.createMidnightAdapter(address(parentVault), allDurations, address(0), 1, preSalt);
-        address second = factory.createMidnightAdapter(address(parentVault), allDurations, address(0), 2, preSalt);
-
-        assertNotEq(first, second);
-        assertEq(IMidnightAdapter(first).maxMarkets(), 1);
-        assertEq(IMidnightAdapter(second).maxMarkets(), 2);
     }
 
     function testFactoryUsesPassedGateFactory(bytes32 preSalt) public {
@@ -2484,50 +2464,37 @@ contract MidnightAdapterTest is Test {
         bytes32 initCodeHash = keccak256(
             abi.encodePacked(
                 type(MidnightAdapter).creationCode,
-                abi.encode(address(parentVault), address(midnight), allDurations, gateFactory, DEFAULT_MAX_MARKETS)
+                abi.encode(address(parentVault), address(midnight), allDurations, gateFactory)
             )
         );
         bytes32 salt = keccak256(abi.encode(preSalt, address(this)));
         address expectedAdapter = vm.computeCreate2Address(salt, initCodeHash, address(newFactory));
         vm.expectEmit(address(newFactory));
         emit IMidnightAdapterFactory.CreateMidnightAdapter(
-            address(this),
-            address(parentVault),
-            allDurations,
-            preSalt,
-            expectedAdapter,
-            gateFactory,
-            DEFAULT_MAX_MARKETS
+            address(this), address(parentVault), allDurations, preSalt, expectedAdapter, gateFactory
         );
-        address created = newFactory.createMidnightAdapter(
-            address(parentVault), allDurations, gateFactory, DEFAULT_MAX_MARKETS, preSalt
-        );
+        address created = newFactory.createMidnightAdapter(address(parentVault), allDurations, gateFactory, preSalt);
 
         assertEq(created, expectedAdapter);
         assertEq(IMidnightAdapter(created).enterGateFactory(), gateFactory);
         assertTrue(newFactory.isCreated(created));
 
         address otherGateFactory = address(new IKRCompatibleEnterGateFactory());
-        address otherCreated = newFactory.createMidnightAdapter(
-            address(parentVault), allDurations, otherGateFactory, DEFAULT_MAX_MARKETS, preSalt
-        );
+        address otherCreated =
+            newFactory.createMidnightAdapter(address(parentVault), allDurations, otherGateFactory, preSalt);
         assertNotEq(otherCreated, created);
         assertEq(IMidnightAdapter(otherCreated).enterGateFactory(), otherGateFactory);
         assertTrue(newFactory.isCreated(otherCreated));
 
         vm.expectRevert();
-        newFactory.createMidnightAdapter(address(parentVault), allDurations, gateFactory, DEFAULT_MAX_MARKETS, preSalt);
+        newFactory.createMidnightAdapter(address(parentVault), allDurations, gateFactory, preSalt);
     }
 
     function testFactoryDifferentSalts(bytes32 firstPreSalt, bytes32 secondPreSalt) public {
         vm.assume(firstPreSalt != secondPreSalt);
         MidnightAdapterFactory newFactory = new MidnightAdapterFactory(address(midnight));
-        address first = newFactory.createMidnightAdapter(
-            address(parentVault), allDurations, address(0), DEFAULT_MAX_MARKETS, firstPreSalt
-        );
-        address second = newFactory.createMidnightAdapter(
-            address(parentVault), allDurations, address(0), DEFAULT_MAX_MARKETS, secondPreSalt
-        );
+        address first = newFactory.createMidnightAdapter(address(parentVault), allDurations, address(0), firstPreSalt);
+        address second = newFactory.createMidnightAdapter(address(parentVault), allDurations, address(0), secondPreSalt);
 
         assertNotEq(first, second);
         assertTrue(newFactory.isCreated(first));
@@ -2542,17 +2509,12 @@ contract MidnightAdapterTest is Test {
             durations[i] = i + 1;
         }
         vm.expectRevert(IMidnightAdapterBase.TooManyDurations.selector);
-        factory.createMidnightAdapter(address(newVault), durations, address(0), DEFAULT_MAX_MARKETS, bytes32(0));
-    }
-
-    function testConstructorInvalidMaxMarkets() public {
-        vm.expectRevert(IMidnightAdapterBase.InvalidMaxMarkets.selector);
-        factory.createMidnightAdapter(address(parentVault), allDurations, address(0), 251, bytes32(0));
+        factory.createMidnightAdapter(address(newVault), durations, address(0), bytes32(0));
     }
 
     function testConstructorZeroMaxMarkets() public {
         adapter = IMidnightAdapter(
-            factory.createMidnightAdapter(address(parentVault), allDurations, address(0), 0, bytes32(0))
+            factory.createMidnightAdapter(address(parentVault), allDurations, address(0), bytes32("zero"))
         );
         storedOffer.maker = address(adapter);
         storedOffer.ratifier = address(adapter);
@@ -2567,6 +2529,10 @@ contract MidnightAdapterTest is Test {
         midnight.supplyCollateral(offer.market, 1, offer.maxUnits, taker);
         vm.expectRevert(IMidnightAdapterBase.TooManyMarkets.selector);
         take(offer);
+
+        setUpMaxMarkets(adapter, 1);
+        take(offer);
+        assertMarkets([_marketId(offer.market)]);
     }
 
     function testConstructorDurationTooHigh(uint256 value) public {
@@ -2576,7 +2542,7 @@ contract MidnightAdapterTest is Test {
         uint256[] memory durations = new uint256[](1);
         durations[0] = value;
         vm.expectRevert(IMidnightAdapterBase.DurationTooHigh.selector);
-        factory.createMidnightAdapter(address(newVault), durations, address(0), DEFAULT_MAX_MARKETS, bytes32(0));
+        factory.createMidnightAdapter(address(newVault), durations, address(0), bytes32(0));
     }
 
     function testConstructorZeroDuration() public {
@@ -2584,7 +2550,7 @@ contract MidnightAdapterTest is Test {
 
         uint256[] memory durations = new uint256[](1);
         vm.expectRevert(IMidnightAdapterBase.DurationsNotIncreasing.selector);
-        factory.createMidnightAdapter(address(newVault), durations, address(0), DEFAULT_MAX_MARKETS, bytes32(0));
+        factory.createMidnightAdapter(address(newVault), durations, address(0), bytes32(0));
     }
 
     function testConstructorDurationsNotIncreasing(uint32 first, uint32 second) public {
@@ -2596,7 +2562,7 @@ contract MidnightAdapterTest is Test {
         durations[0] = first;
         durations[1] = second;
         vm.expectRevert(IMidnightAdapterBase.DurationsNotIncreasing.selector);
-        factory.createMidnightAdapter(address(newVault), durations, address(0), DEFAULT_MAX_MARKETS, bytes32(0));
+        factory.createMidnightAdapter(address(newVault), durations, address(0), bytes32(0));
     }
 
     /* DURATIONS */
@@ -2606,10 +2572,8 @@ contract MidnightAdapterTest is Test {
         address gateFactory = withEnterGateFactory ? makeAddr("enterGateFactory") : address(0);
 
         vm.expectEmit();
-        emit IMidnightAdapterBase.Constructor(
-            address(newVault), address(midnight), allDurations, gateFactory, DEFAULT_MAX_MARKETS
-        );
-        factory.createMidnightAdapter(address(newVault), allDurations, gateFactory, DEFAULT_MAX_MARKETS, bytes32(0));
+        emit IMidnightAdapterBase.Constructor(address(newVault), address(midnight), allDurations, gateFactory);
+        factory.createMidnightAdapter(address(newVault), allDurations, gateFactory, bytes32(0));
     }
 
     function testConstructorGetters() public view {
@@ -2632,12 +2596,12 @@ contract MidnightAdapterTest is Test {
 
     function testNoDurations() public {
         VaultV2Mock vault = new VaultV2Mock(address(loanToken), owner, curator, signerAllocator, address(0));
-        IMidnightAdapter noDurations = IMidnightAdapter(
-            factory.createMidnightAdapter(address(vault), new uint256[](0), address(0), DEFAULT_MAX_MARKETS, bytes32(0))
-        );
+        IMidnightAdapter noDurations =
+            IMidnightAdapter(factory.createMidnightAdapter(address(vault), new uint256[](0), address(0), bytes32(0)));
         vm.prank(curator);
         noDurations.submit(abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (type(uint32).max)));
         noDurations.increaseMaxTtm(type(uint32).max);
+        setUpMaxMarkets(noDurations, 250);
         vm.prank(signerAllocator);
         noDurations.setIsSubRatifier(address(priceRatifier), true);
         deal(address(loanToken), address(vault), 1_000_000e18);
@@ -3424,12 +3388,13 @@ contract MidnightAdapterTest is Test {
 
     function testCustomMarketCap() public {
         adapter = IMidnightAdapter(
-            factory.createMidnightAdapter(address(parentVault), allDurations, address(0), 1, bytes32(0))
+            factory.createMidnightAdapter(address(parentVault), allDurations, address(0), bytes32("custom"))
         );
         storedOffer.maker = address(adapter);
         storedOffer.ratifier = address(adapter);
         disableDurationCaps(adapter);
         setUpMaxTtm(type(uint32).max);
+        setUpMaxMarkets(adapter, 1);
         addSubRatifier(adapter, address(priceRatifier));
 
         buy(1, 1e18);
@@ -4319,12 +4284,11 @@ contract MidnightAdapterTest is Test {
 
         setUpRealVault();
         adapter = IMidnightAdapter(
-            factory.createMidnightAdapter(
-                address(realVault), allDurations, address(gateFactory), DEFAULT_MAX_MARKETS, bytes32(uint256(1))
-            )
+            factory.createMidnightAdapter(address(realVault), allDurations, address(gateFactory), bytes32(uint256(1)))
         );
         disableDurationCaps(adapter);
         setUpMaxTtm(type(uint32).max);
+        setUpMaxMarkets(adapter, 250);
         submitAndCall(realVault, abi.encodeCall(IVaultV2.addAdapter, (address(adapter))));
         submitAndCall(realVault, abi.encodeCall(IVaultV2.setIsAllocator, (address(adapter), true)));
         addSubRatifier(adapter, address(priceRatifier));
@@ -4438,11 +4402,10 @@ contract MidnightAdapterTest is Test {
         MidnightAdapterFactory otherFactory = new MidnightAdapterFactory(address(midnight));
         address otherEnterGateFactory = address(new IKRCompatibleEnterGateFactory());
         adapter = IMidnightAdapter(
-            otherFactory.createMidnightAdapter(
-                address(realVault), allDurations, otherEnterGateFactory, DEFAULT_MAX_MARKETS, bytes32(0)
-            )
+            otherFactory.createMidnightAdapter(address(realVault), allDurations, otherEnterGateFactory, bytes32(0))
         );
         setUpMaxTtm(type(uint32).max);
+        setUpMaxMarkets(adapter, 250);
         submitAndCall(realVault, abi.encodeCall(IVaultV2.addAdapter, (address(adapter))));
         submitAndCall(realVault, abi.encodeCall(IVaultV2.setIsAllocator, (address(adapter), true)));
         addSubRatifier(adapter, address(priceRatifier));
@@ -4490,9 +4453,8 @@ contract MidnightAdapterTest is Test {
     /// forge-config: default.isolate = false
     function testEnterGateSameVaultOtherAdapterCannotExitWithoutCredit(bool adapterIsMaker) public {
         (IKRCompatibleEnterGateFactory gateFactory, IWhitelistEnterSubGate gate) = setUpEnterGateRealVault(true);
-        address otherAdapter = factory.createMidnightAdapter(
-            address(realVault), allDurations, address(gateFactory), DEFAULT_MAX_MARKETS, bytes32(uint256(1))
-        );
+        address otherAdapter =
+            factory.createMidnightAdapter(address(realVault), allDurations, address(gateFactory), bytes32(uint256(1)));
         address wrapper = createIKRCompatibleEnterGate(gateFactory, gate);
         Offer memory offer = makeEnterGateBuyOffer(wrapper, adapterIsMaker);
 
@@ -4616,13 +4578,12 @@ contract MidnightAdapterTest is Test {
         vm.prank(owner);
         hookedVault.setCurator(curator);
         IMidnightAdapter hookedAdapter = IMidnightAdapter(
-            factory.createMidnightAdapter(
-                address(hookedVault), allDurations, address(gateFactory), DEFAULT_MAX_MARKETS, bytes32(0)
-            )
+            factory.createMidnightAdapter(address(hookedVault), allDurations, address(gateFactory), bytes32(0))
         );
         vm.prank(curator);
         hookedAdapter.submit(abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (type(uint32).max)));
         hookedAdapter.increaseMaxTtm(type(uint32).max);
+        setUpMaxMarkets(hookedAdapter, 250);
         submitAndCall(hookedVault, abi.encodeCall(IVaultV2.addAdapter, (address(hookedAdapter))));
         submitAndCall(hookedVault, abi.encodeCall(IVaultV2.setIsAllocator, (address(hookedAdapter), true)));
         submitAndCall(hookedVault, abi.encodeCall(IVaultV2.setIsAllocator, (signerAllocator, true)));
@@ -6314,15 +6275,12 @@ contract MidnightAdapterTest is Test {
         factory = new MidnightAdapterFactory(address(midnight));
         adapter = IMidnightAdapter(
             factory.createMidnightAdapter(
-                address(realVault),
-                allDurations,
-                configureGateFactory ? address(gateFactory) : address(0),
-                DEFAULT_MAX_MARKETS,
-                bytes32(0)
+                address(realVault), allDurations, configureGateFactory ? address(gateFactory) : address(0), bytes32(0)
             )
         );
         disableDurationCaps(adapter);
         setUpMaxTtm(type(uint32).max);
+        setUpMaxMarkets(adapter, 250);
         submitAndCall(realVault, abi.encodeCall(IVaultV2.addAdapter, (address(adapter))));
         submitAndCall(realVault, abi.encodeCall(IVaultV2.setIsAllocator, (address(adapter), true)));
         submitAndCall(realVault, abi.encodeCall(IVaultV2.setForceDeallocatePenalty, (address(adapter), 0.02e18)));
@@ -6440,6 +6398,12 @@ contract MidnightAdapterTest is Test {
         } else {
             VaultV2Mock(adapter.parentVault()).setAbsoluteCap(keccak256(idData), cap);
         }
+    }
+
+    function setUpMaxMarkets(IMidnightAdapter target, uint256 maxMarkets) internal {
+        vm.prank(curator);
+        target.submit(abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (maxMarkets)));
+        target.increaseMaxMarkets(maxMarkets);
     }
 
     function setUpMaxTtm(uint256 maxTtm) internal {
@@ -6656,11 +6620,11 @@ contract MidnightAdapterTest is Test {
         realVault = IVaultV2(deployCode("out/VaultV2.sol/VaultV2.json", abi.encode(owner, address(loanToken))));
         vm.prank(owner);
         realVault.setCurator(curator);
-        adapter = IMidnightAdapter(
-            factory.createMidnightAdapter(address(realVault), allDurations, address(0), DEFAULT_MAX_MARKETS, bytes32(0))
-        );
+        adapter =
+            IMidnightAdapter(factory.createMidnightAdapter(address(realVault), allDurations, address(0), bytes32(0)));
         disableDurationCaps(adapter);
         setUpMaxTtm(type(uint32).max);
+        setUpMaxMarkets(adapter, 250);
         setMaxNetSellRate(type(uint64).max);
         setShortfallAllowance(type(uint128).max);
 
