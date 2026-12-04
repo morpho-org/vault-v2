@@ -31,7 +31,7 @@ Registered adapter factories are trusted to always return true to `isCreated` on
 ### Timelocked settings
 
 The adapter has its own [timelock system](../../../README.md#timelocks), with the same flow as the vault.
-Decreasing `minNetBuyRate`, increasing `maxNetSellRate`, `shortfallAllowance` or `maxTtm`, enabling `forceSellable`, force-removing a market, setting `skimRecipient`, changing a timelock duration and abdicating a timelocked function are timelocked.
+Decreasing `minNetBuyRate`, increasing `maxNetSellRate`, `shortfallAllowance`, `maxTtm` or `maxMarkets`, enabling `forceSellable`, force-removing a market, setting `skimRecipient`, changing a timelock duration and abdicating a timelocked function are timelocked.
 Increasing [caps](#caps) or [duration caps](#duration-caps) goes through the vault's timelocks.
 These delays ensure that depositors can always withdraw their assets before any critical configuration change takes effect.
 
