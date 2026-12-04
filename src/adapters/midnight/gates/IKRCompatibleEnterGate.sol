@@ -8,7 +8,8 @@ import {IIKRCompatibleEnterGate} from "./interfaces/IIKRCompatibleEnterGate.sol"
 
 /// @dev Uses a subgate and lets vault users be temporarily "admitted" to increase their credit through forceDeallocate.
 /// @dev Any market, on any Midnight, can use this gate as its enterGate. The subgate's permissions apply to all of them.
-/// @dev roleSetter permanently registers adapter factories; their debt-free adapters admit a vault shareholder only during their own sale and clear admission in the buyer callback before token transfers.
+/// @dev roleSetter permanently registers adapter factories; their debt-free adapters admit the buyer of their own sale only during that sale, and clear admission in the buyer callback before token transfers.
+/// @dev An adapter's parentVault is not validated, so any account can be admitted through an adapter created for an arbitrary vault. Admission only lets that account receive credit the admitting adapter already holds in a market using this gate, which the adapter can only have acquired with the subgate's approval. Approving an adapter in the subgate therefore extends credit access to whoever its parentVault reports as a shareholder.
 /// @dev Registered adapter factories are trusted to always return true to isCreated on adapters they deployed, and their adapters must behave correctly. Otherwise, in-kind redemptions can be blocked even when admitEnabled is set to true.
 contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
     address public immutable subGate;
@@ -35,7 +36,7 @@ contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
         emit AddAdmitterFactory(adapterFactory);
     }
 
-    /// @dev Transiently allow a vault shareholder to increase credit in any market using this gate.
+    /// @dev Transiently allow user to increase credit in any market using this gate.
     /// @dev The caller must be debt-free, check the buyer holds its vault's shares, and clear admission in its own sale's buyer callback before token transfers.
     function admit(address user, address adapterFactory) external {
         require(admitEnabled, AdmitDisabled());
