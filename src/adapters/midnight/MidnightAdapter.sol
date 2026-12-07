@@ -309,7 +309,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         emit IncreaseShortfallAllowance(newShortfallAllowance);
     }
 
-    /// @dev Floors at zero so that a sale consuming allowance cannot cause a pending decrease to revert.
+    /// @dev Floors at zero so that a sale consuming allowance cannot cause a decrease to revert.
     function decreaseShortfallAllowance(uint256 allowanceDecrease) external {
         require(isCurator(msg.sender), NotAuthorized());
         uint128 newShortfallAllowance = uint256(shortfallAllowance).zeroFloorSub(allowanceDecrease).toUint128();
