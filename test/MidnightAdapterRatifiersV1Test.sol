@@ -19,6 +19,7 @@ import {
     IMidnightAdapterRateRatifierV1
 } from "../src/adapters/midnight/ratifiers/interfaces/IMidnightAdapterRateRatifierV1.sol";
 import {IMidnightAdapter, IMidnightAdapterBase} from "../src/adapters/midnight/interfaces/IMidnightAdapter.sol";
+import {IMidnightAdapterFactory} from "../src/adapters/midnight/interfaces/IMidnightAdapterFactory.sol";
 import {ERC20Mock} from "./mocks/ERC20Mock.sol";
 import {OracleMock} from "../lib/morpho-blue/test/mocks/OracleMock.sol";
 import {IdLib} from "../lib/midnight/src/libraries/IdLib.sol";
@@ -27,6 +28,7 @@ import {VaultV2Mock} from "./mocks/VaultV2Mock.sol";
 abstract contract MidnightAdapterRatifiersV1Test is Test {
     IMidnightAdapterPriceRatifierV1 internal ratifier;
     IMidnight internal midnight;
+    address internal adapterFactory;
     VaultV2Mock internal vault;
     address internal maker;
     address internal allocator;
@@ -46,11 +48,13 @@ abstract contract MidnightAdapterRatifiersV1Test is Test {
         maker = makeAddr("adapter");
         taker = makeAddr("taker");
         vault = new VaultV2Mock(address(0), address(this), address(this), allocator, sentinel);
+        adapterFactory = makeAddr("adapterFactory");
+        vm.mockCall(adapterFactory, abi.encodeCall(IMidnightAdapterFactory.midnight, ()), abi.encode(address(midnight)));
+        vm.mockCall(adapterFactory, abi.encodeCall(IMidnightAdapterFactory.isCreated, (maker)), abi.encode(true));
         vm.mockCall(maker, abi.encodeCall(IMidnightAdapterBase.parentVault, ()), abi.encode(address(vault)));
-        vm.mockCall(maker, abi.encodeCall(IMidnightAdapterBase.midnight, ()), abi.encode(address(midnight)));
         ratifier = isRate()
-            ? IMidnightAdapterPriceRatifierV1(address(new MidnightAdapterRateRatifierV1()))
-            : IMidnightAdapterPriceRatifierV1(address(new MidnightAdapterPriceRatifierV1()));
+            ? IMidnightAdapterPriceRatifierV1(address(new MidnightAdapterRateRatifierV1(adapterFactory)))
+            : IMidnightAdapterPriceRatifierV1(address(new MidnightAdapterPriceRatifierV1(adapterFactory)));
         offer.maker = maker;
         offer.ratifier = maker;
         offer.callback = maker;
@@ -327,6 +331,7 @@ abstract contract MidnightAdapterRatifiersV1Test is Test {
     function testRootsArePerAdapter() public {
         address otherMaker = makeAddr("otherAdapter");
         VaultV2Mock otherVault = new VaultV2Mock(address(0), address(this), address(this), taker, sentinel);
+        vm.mockCall(adapterFactory, abi.encodeCall(IMidnightAdapterFactory.isCreated, (otherMaker)), abi.encode(true));
         vm.mockCall(otherMaker, abi.encodeCall(IMidnightAdapterBase.parentVault, ()), abi.encode(address(otherVault)));
         bytes32 root = this.leaf(offer, 0, address(0));
         setRoot(root, true);
@@ -466,8 +471,8 @@ abstract contract MidnightAdapterRatifiersV1Test is Test {
             vm.chainId(block.chainid + 1);
         } else {
             ratifier = isRate()
-                ? IMidnightAdapterPriceRatifierV1(address(new MidnightAdapterRateRatifierV1()))
-                : IMidnightAdapterPriceRatifierV1(address(new MidnightAdapterPriceRatifierV1()));
+                ? IMidnightAdapterPriceRatifierV1(address(new MidnightAdapterRateRatifierV1(adapterFactory)))
+                : IMidnightAdapterPriceRatifierV1(address(new MidnightAdapterPriceRatifierV1(adapterFactory)));
         }
         vm.prank(allocator);
         vm.expectRevert(IMidnightAdapterPriceRatifierV1.Unauthorized.selector);
@@ -478,6 +483,7 @@ abstract contract MidnightAdapterRatifiersV1Test is Test {
         field = uint8(bound(field, 0, 5));
         Signature memory sig = signature(bytes32(0), true, 0, block.timestamp, allocatorKey);
         address otherMaker = makeAddr("otherAdapter");
+        vm.mockCall(adapterFactory, abi.encodeCall(IMidnightAdapterFactory.isCreated, (otherMaker)), abi.encode(true));
         vm.mockCall(otherMaker, abi.encodeCall(IMidnightAdapterBase.parentVault, ()), abi.encode(address(vault)));
         vm.prank(allocator);
         vm.expectRevert(IMidnightAdapterPriceRatifierV1.Unauthorized.selector);
@@ -492,6 +498,45 @@ abstract contract MidnightAdapterRatifiersV1Test is Test {
             sig.r,
             sig.s
         );
+    }
+
+    function testAdapterFactoryAndMidnightImmutables() public view {
+        assertEq(ratifier.adapterFactory(), adapterFactory);
+        assertEq(ratifier.midnight(), address(midnight));
+    }
+
+    function testSetIsRootRatifiedRevertsIfMakerNotCreated(address fakeMaker) public {
+        vm.assume(fakeMaker != maker && fakeMaker != adapterFactory);
+        vm.mockCall(adapterFactory, abi.encodeCall(IMidnightAdapterFactory.isCreated, (fakeMaker)), abi.encode(false));
+        vm.mockCall(fakeMaker, abi.encodeCall(IMidnightAdapterBase.parentVault, ()), abi.encode(address(vault)));
+        vm.prank(allocator);
+        vm.expectRevert(IMidnightAdapterPriceRatifierV1.Unauthorized.selector);
+        ratifier.setIsRootRatified(fakeMaker, bytes32(0), true, allocator);
+    }
+
+    function testSetIsRootRatifiedWithSigRevertsIfMakerNotCreated(address fakeMaker) public {
+        vm.assume(fakeMaker != maker && fakeMaker != adapterFactory);
+        vm.mockCall(adapterFactory, abi.encodeCall(IMidnightAdapterFactory.isCreated, (fakeMaker)), abi.encode(false));
+        vm.mockCall(fakeMaker, abi.encodeCall(IMidnightAdapterBase.parentVault, ()), abi.encode(address(vault)));
+        Signature memory sig = signature(bytes32(0), true, 0, block.timestamp, allocatorKey);
+        vm.prank(allocator);
+        vm.expectRevert(IMidnightAdapterPriceRatifierV1.Unauthorized.selector);
+        ratifier.setIsRootRatifiedWithSig(fakeMaker, bytes32(0), 0, true, 0, block.timestamp, sig.v, sig.r, sig.s);
+    }
+
+    function testDelegationUsesPinnedMidnightNotMakerMidnight() public {
+        address fakeMidnight = makeAddr("fakeMidnight");
+        vm.mockCall(maker, abi.encodeCall(IMidnightAdapterBase.midnight, ()), abi.encode(fakeMidnight));
+        vm.mockCall(fakeMidnight, abi.encodeCall(IMidnight.isAuthorized, (allocator, taker)), abi.encode(true));
+
+        vm.prank(taker);
+        vm.expectRevert(IMidnightAdapterPriceRatifierV1.Unauthorized.selector);
+        ratifier.setIsRootRatified(maker, bytes32(0), true, allocator);
+
+        Signature memory sig = signature(bytes32(0), true, 0, block.timestamp, allocatorKey);
+        vm.prank(taker);
+        vm.expectRevert(IMidnightAdapterPriceRatifierV1.Unauthorized.selector);
+        ratifier.setIsRootRatifiedWithSig(maker, bytes32(0), 0, true, 0, block.timestamp, sig.v, sig.r, sig.s);
     }
 }
 
@@ -568,18 +613,17 @@ contract MidnightAdapterRateRatifierV1IntegrationTest is Test {
         VaultV2Mock vault = new VaultV2Mock(address(loanToken), address(this), address(this), address(this), address(0));
         uint256[] memory durations = new uint256[](1);
         durations[0] = 1 days;
-        IMidnightAdapter adapter = IMidnightAdapter(
-            deployCode(
-                "MidnightAdapter.sol:MidnightAdapter",
-                abi.encode(address(vault), address(midnight), durations, address(0))
-            )
+        IMidnightAdapterFactory adapterFactory = IMidnightAdapterFactory(
+            deployCode("MidnightAdapterFactory.sol:MidnightAdapterFactory", abi.encode(address(midnight)))
         );
+        IMidnightAdapter adapter =
+            IMidnightAdapter(adapterFactory.createMidnightAdapter(address(vault), durations, address(0), bytes32(0)));
         bytes32 durationId = keccak256(abi.encode("this/duration", address(adapter), durations[0]));
         vault.setRelativeCap(durationId, 1e18);
         vault.setAbsoluteCap(durationId, type(uint128).max);
         adapter.submit(abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (30 days)));
         adapter.increaseMaxTtm(30 days);
-        MidnightAdapterRateRatifierV1 ratifier = new MidnightAdapterRateRatifierV1();
+        MidnightAdapterRateRatifierV1 ratifier = new MidnightAdapterRateRatifierV1(address(adapterFactory));
         adapter.setIsSubRatifier(address(ratifier), true);
         deal(address(loanToken), address(vault), 1e24);
         deal(address(loanToken), address(this), 1e24);

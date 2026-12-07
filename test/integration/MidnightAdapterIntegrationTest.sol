@@ -74,7 +74,9 @@ contract MidnightAdapterIntegrationTest is BaseTest {
         );
         adapter = IMidnightAdapter(factory.createMidnightAdapter(address(vault), durations, address(0), bytes32(0)));
         priceSubRatifier = IMidnightAdapterPriceRatifierV1(
-            deployCode("MidnightAdapterPriceRatifierV1.sol:MidnightAdapterPriceRatifierV1")
+            deployCode(
+                "MidnightAdapterPriceRatifierV1.sol:MidnightAdapterPriceRatifierV1", abi.encode(address(factory))
+            )
         );
         setterRatifier = ISetterRatifier(deployCode("SetterRatifier.sol:SetterRatifier", abi.encode(address(midnight))));
 

@@ -239,7 +239,9 @@ contract MidnightAdapterTest is Test {
         setShortfallAllowance(type(uint128).max);
 
         priceRatifier = IMidnightAdapterPriceRatifierV1(
-            deployCode("MidnightAdapterPriceRatifierV1.sol:MidnightAdapterPriceRatifierV1")
+            deployCode(
+                "MidnightAdapterPriceRatifierV1.sol:MidnightAdapterPriceRatifierV1", abi.encode(address(factory))
+            )
         );
         addSubRatifier(adapter, address(priceRatifier));
 

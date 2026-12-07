@@ -14,13 +14,22 @@ import {HashLib} from "../../../../lib/midnight/src/ratifiers/libraries/HashLib.
 
 import {IVaultV2} from "../../../interfaces/IVaultV2.sol";
 import {IMidnightAdapter} from "../interfaces/IMidnightAdapter.sol";
+import {IMidnightAdapterFactory} from "../interfaces/IMidnightAdapterFactory.sol";
 
 /// @dev See comments in lib/midnight/src/ratifiers/PriceRatifierV1.sol. The difference is that roots are ratified by the parent vault's allocators and sentinels instead of the maker's authorized addresses.
 /// @dev Allocators of the adapter's parent vault can ratify or unratify roots; sentinels can only unratify.
-/// @dev Allocators and sentinels can authorize other addresses through the adapter's Midnight instance to act on their behalf.
+/// @dev Allocators and sentinels can authorize other addresses through midnight to act on their behalf.
 /// @dev Approved roots remain ratified after an allocator is removed, until explicitly unratified.
 contract MidnightAdapterPriceRatifierV1 is IMidnightAdapterPriceRatifierV1 {
+    address public immutable adapterFactory;
+    address public immutable midnight;
+
     mapping(address maker => mapping(bytes32 root => Ratification)) public ratification;
+
+    constructor(address _adapterFactory) {
+        adapterFactory = _adapterFactory;
+        midnight = IMidnightAdapterFactory(_adapterFactory).midnight();
+    }
 
     function isRootRatified(address maker, bytes32 root) external view returns (bool) {
         return ratification[maker][root].isRootRatified;
@@ -34,12 +43,12 @@ contract MidnightAdapterPriceRatifierV1 is IMidnightAdapterPriceRatifierV1 {
         external
         returns (bytes32)
     {
+        require(IMidnightAdapterFactory(adapterFactory).isCreated(maker), Unauthorized());
         address parentVault = IMidnightAdapter(maker).parentVault();
         require(
             (IVaultV2(parentVault).isAllocator(onBehalf)
                     || (!newIsRootRatified && IVaultV2(parentVault).isSentinel(onBehalf)))
-                && (msg.sender == onBehalf
-                    || IMidnight(IMidnightAdapter(maker).midnight()).isAuthorized(onBehalf, msg.sender)),
+                && (msg.sender == onBehalf || IMidnight(midnight).isAuthorized(onBehalf, msg.sender)),
             Unauthorized()
         );
         ratification[maker][root].isRootRatified = newIsRootRatified;
@@ -60,6 +69,7 @@ contract MidnightAdapterPriceRatifierV1 is IMidnightAdapterPriceRatifierV1 {
         bytes32 r,
         bytes32 s
     ) external returns (bytes32) {
+        require(IMidnightAdapterFactory(adapterFactory).isCreated(maker), Unauthorized());
         address parentVault = IMidnightAdapter(maker).parentVault();
         require(deadline >= block.timestamp, DeadlineExpired());
         bytes32 hashStruct = keccak256(
@@ -74,8 +84,7 @@ contract MidnightAdapterPriceRatifierV1 is IMidnightAdapterPriceRatifierV1 {
         require(
             (IVaultV2(parentVault).isAllocator(_signer)
                     || (!newIsRootRatified && IVaultV2(parentVault).isSentinel(_signer)))
-                && (msg.sender == _signer
-                    || IMidnight(IMidnightAdapter(maker).midnight()).isAuthorized(_signer, msg.sender)),
+                && (msg.sender == _signer || IMidnight(midnight).isAuthorized(_signer, msg.sender)),
             Unauthorized()
         );
         Ratification memory _ratification = ratification[maker][root];
