@@ -35,6 +35,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// BUYING
 /// @dev Buy offers must set callbackData to abi.encode(adapter, data) to select where the liquidity will be deallocated, to abi.encode(address(0), "") to pull the liquidity from the vault's idle funds, or to abi.encode(address(this), abi.encode(market)) to withdraw from a Midnight market on the adapter.
 /// @dev For self-funding, data is abi.encode(fundingMarket).
+/// @dev A buy funded from the bought market can revert if the withdrawal would have reverted before the buy.
 /// @dev Sub-ratifiers can constrain the funding source of maker buys if needed.
 ///
 /// SELLING
