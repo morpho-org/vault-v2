@@ -19,6 +19,9 @@ In-kind redemptions therefore happen at a price of one asset per unit of credit,
 The vault also charges its `forceDeallocate` penalty.
 The shareholder can then withdraw from the vault to complete the in-kind redemption.
 
+`maxMarkets()` bounds the worst-case gas cost of in-kind redemptions, since valuing the adapter and finding the markets to redeem from scale with the number of active markets.
+A decrease of `maxMarkets()` only blocks new markets, so `marketIdsLength()` can be above `maxMarkets()`: assess the worst case from both.
+
 ### Enter gates
 
 The adapter can be configured with an `enterGateFactory`, such as [IKRCompatibleEnterGateFactory](./gates/IKRCompatibleEnterGateFactory.sol).
@@ -67,9 +70,7 @@ The adapter cannot be used as liquidity adapter.
 Net credit is the credit due at maturity after pending Midnight fees.
 An active market is a market where the adapter stores non-zero net credit.
 The adapter tracks at most 250 active markets.
-Within that bound, `maxMarkets()` limits the admission of new markets. It starts at zero, so curators must submit and execute a timelocked `increaseMaxMarkets` to enable new markets, as with `maxTtm`.
-
-Increasing the limit with `increaseMaxMarkets` is timelocked. The curator or a sentinel can immediately lower it with `decreaseMaxMarkets`, including below the current active-market count or to zero. A decrease does not remove any positions or immediately reduce the gas needed to value them. While at or above the limit, entering a new market reverts with `TooManyMarkets`; buys in already-held markets, sales, withdrawals, in-kind redemption and force removal remain available. New markets can be entered again once the active-market count is strictly below `maxMarkets()`. A zero limit blocks all new markets, even on an empty adapter, until a timelocked increase opens admission.
+Within that bound, `maxMarkets()` limits the admission of new markets.
 
 `realAssets` returns the total amortized net credit across active markets.
 For each market, the adapter amortizes net credit using `netRate`, a simple interest rate, over the time left before maturity (`ttm`):

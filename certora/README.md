@@ -55,8 +55,7 @@ Adapters report stable ids and keep the vault's allocation accounting aligned wi
 - [`MarketIds.spec`](specs/MarketIds.spec) checks the Morpho Blue adapter's market list.
   Its entries are distinct, and a market with zero allocation is absent from the list.
 - [`MarketIdsMidnightAdapter.spec`](specs/MarketIdsMidnightAdapter.spec) checks the Midnight adapter's market list.
-  It has at most 250 entries, each listed market's stored index is its position in the list, and each listed market has a non-zero stored net credit.
-  The mutable admission limit `maxMarkets()` starts at zero and stays between 0 and 250, but may be below the current list length after a decrease. Zero blocks all new markets without affecting existing-market operations; a timelocked increase opens admission.
+  It has at most `MAX_MARKETS_LIMIT` entries, the admission limit `maxMarkets()` is at most `MAX_MARKETS_LIMIT`, each listed market's stored index is its position in the list, and each listed market has a non-zero stored net credit.
   These hold whatever the adapter's net credit in Midnight is.
 - [`NetCreditMidnightAdapter.spec`](specs/NetCreditMidnightAdapter.spec) checks that the adapter's net credit in Midnight never exceeds its stored net credit unless the market was force removed.
   It follows that a market with a non-zero stored net credit is listed.

@@ -4,6 +4,7 @@
 using Havoc as havocCallback;
 
 methods {
+    function MAX_MARKETS_LIMIT() external returns (uint256) envfree;
     function multicall(bytes[]) external => HAVOC_ALL DELETE;
 
     // Same summaries as in MarketIdsMidnightAdapter.spec, where they are explained.
@@ -57,7 +58,7 @@ function arbitraryAllocations(uint256 length) returns uint256[] {
 
 // Market list properties proved in MarketIdsMidnightAdapter.spec.
 function requireMarketIdsInvariants() {
-    require currentContract.marketIds.length <= 250, "see marketIdsLengthBounded in MarketIdsMidnightAdapter.spec";
+    require currentContract.marketIds.length <= MAX_MARKETS_LIMIT(), "see marketIdsLengthBounded in MarketIdsMidnightAdapter.spec";
     require forall uint256 i. i < currentContract.marketIds.length => currentContract.marketData[currentContract.marketIds[i]].index == i, "see marketIdsIndex in MarketIdsMidnightAdapter.spec";
 }
 
