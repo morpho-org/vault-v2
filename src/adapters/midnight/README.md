@@ -106,6 +106,7 @@ Two sub-ratifiers are available:
 
 In both contracts, vault allocators can approve offers and cancel offers.
 Vault sentinels can only cancel offers.
+When making offers, allocators should take into account all factors that can change the value of credit on a market and set offer parameters accordingly.
 
 ### Operational constraints
 
