@@ -4705,6 +4705,96 @@ contract MidnightAdapterTest is Test {
         take(offer);
     }
 
+    function testBuyerAssetsBoundIdle(uint256 idle) public {
+        idle = bound(idle, MIN_TEST_ASSETS, MAX_TEST_ASSETS - 1);
+        deal(address(loanToken), address(parentVault), idle);
+
+        Offer memory offer = makeBuyOffer(30 days, idle + 1, MAX_TICK);
+        midnight.supplyCollateral(offer.market, 0, offer.maxUnits, taker);
+        midnight.supplyCollateral(offer.market, 1, offer.maxUnits, taker);
+        bytes32 marketId = _marketId(offer.market);
+        assertEq(adapter.buyerAssetsBound(marketId, offer.market, address(adapter), offer.callbackData), idle, "bound");
+
+        vm.expectRevert(
+            loanTokenType == 1 ? ErrorsLib.TransferReturnedFalse.selector : ErrorsLib.TransferReverted.selector
+        );
+        take(offer);
+
+        offer.maxUnits = uint128(idle);
+        take(offer);
+        assertEq(adapter.marketData(marketId).netCredit, idle, "bought the bound");
+    }
+
+    function testBuyerAssetsBoundSelfFunded(uint256 repaid) public {
+        Offer memory initial = freshPosition(MAX_TICK);
+        uint256 credit = initial.maxUnits;
+        // Another lender, so that the withdrawable liquidity can exceed the adapter's credit.
+        Offer memory otherBuy = makeExternalOffer(initial.market, true, credit, MAX_TICK);
+        midnight.supplyCollateral(initial.market, 0, credit, taker);
+        vm.prank(taker);
+        midnight.take(otherBuy, "", otherBuy.maxUnits, taker, taker, address(0), "");
+        repaid = bound(repaid, 1, 2 * credit);
+        vm.prank(taker);
+        midnight.repay(initial.market, repaid, taker, address(0), "");
+
+        bytes memory callbackData = abi.encode(address(adapter), abi.encode(initial.market));
+        uint256 expectedBound = MathLib.min(repaid, credit);
+        Offer memory next = fundedDurationOffer(6 days, expectedBound + 1);
+        next.callbackData = callbackData;
+        assertEq(
+            adapter.buyerAssetsBound(_marketId(next.market), next.market, address(adapter), callbackData),
+            expectedBound,
+            "bound"
+        );
+
+        vm.expectRevert(stdError.arithmeticError);
+        take(next);
+
+        next.maxUnits = uint128(expectedBound);
+        take(next);
+        assertEq(adapter.marketData(_marketId(next.market)).netCredit, expectedBound, "bought the bound");
+        assertEq(adapter.marketData(_marketId(initial.market)).netCredit, credit - expectedBound, "funding market");
+    }
+
+    function testBuyerAssetsBoundSameMarket() public {
+        midnight.setDefaultContinuousFee(address(loanToken), MAX_CONTINUOUS_FEE);
+        Offer memory initial = freshPosition(discountTick);
+        bytes32 marketId = _marketId(initial.market);
+        uint256 debt = midnight.debt(marketId, taker);
+        vm.prank(taker);
+        midnight.repay(initial.market, debt, taker, address(0), "");
+        skip(1 days);
+
+        bytes memory callbackData = abi.encode(address(adapter), abi.encode(initial.market));
+        uint256 netCredit = adapter.marketData(marketId).netCredit;
+        (uint256 credit,,) = midnight.updatePositionView(initial.market, marketId, address(adapter));
+        assertLt(netCredit, credit, "pending fee");
+        assertEq(adapter.buyerAssetsBound(marketId, initial.market, address(adapter), callbackData), netCredit, "bound");
+        assertEq(adapter.buyerAssetsBound(bytes32(0), initial.market, address(adapter), callbackData), credit, "other");
+
+        Offer memory next = makeBuyOffer(initial.market.maturity - vm.getBlockTimestamp(), 1e18, discountTick);
+        next.group = bytes32("same market");
+        next.callbackData = callbackData;
+        next.maxUnits = uint128(TakeAmountsLib.buyerAssetsToUnits(address(midnight), marketId, next, credit));
+        midnight.supplyCollateral(initial.market, 0, next.maxUnits, taker);
+        // The vault's allocation is the net credit: it does not cover a withdrawal of the whole credit.
+        vm.expectRevert(ErrorsLib.CastOverflow.selector);
+        take(next);
+
+        next.maxUnits = uint128(TakeAmountsLib.buyerAssetsToUnits(address(midnight), marketId, next, netCredit));
+        uint256 withdrawableBefore = midnight.withdrawable(marketId);
+        take(next);
+        assertEq(midnight.withdrawable(marketId), withdrawableBefore - netCredit, "funded by the bought market");
+    }
+
+    function testBuyerAssetsBoundOtherAdapter(address fundingAdapter, bytes memory fundingData) public view {
+        vm.assume(fundingAdapter != address(0) && fundingAdapter != address(adapter));
+        bytes memory callbackData = abi.encode(fundingAdapter, fundingData);
+        assertEq(
+            adapter.buyerAssetsBound(bytes32(0), storedOffer.market, address(adapter), callbackData), type(uint256).max
+        );
+    }
+
     function testOnSellNotMidnight(address caller) public {
         vm.assume(caller != address(midnight));
         vm.prank(caller);
