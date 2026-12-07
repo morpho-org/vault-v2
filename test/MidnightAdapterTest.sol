@@ -4162,6 +4162,11 @@ contract MidnightAdapterTest is Test {
         setUpMaxTtm(type(uint32).max);
         submitAndCall(realVault, abi.encodeCall(IVaultV2.addAdapter, (address(adapter))));
         submitAndCall(realVault, abi.encodeCall(IVaultV2.setIsAllocator, (address(adapter), true)));
+        priceRatifier = IMidnightAdapterPriceRatifierV1(
+            deployCode(
+                "MidnightAdapterPriceRatifierV1.sol:MidnightAdapterPriceRatifierV1", abi.encode(address(otherFactory))
+            )
+        );
         addSubRatifier(adapter, address(priceRatifier));
         bytes memory idData = abi.encode("this", address(adapter));
         submitAndCall(realVault, abi.encodeCall(IVaultV2.increaseAbsoluteCap, (idData, type(uint128).max)));
@@ -6026,6 +6031,11 @@ contract MidnightAdapterTest is Test {
         gate.setIsWhitelister(false, address(this), true);
         gateFactory = new IKRCompatibleEnterGateFactory();
         factory = new MidnightAdapterFactory(address(midnight));
+        priceRatifier = IMidnightAdapterPriceRatifierV1(
+            deployCode(
+                "MidnightAdapterPriceRatifierV1.sol:MidnightAdapterPriceRatifierV1", abi.encode(address(factory))
+            )
+        );
         adapter = IMidnightAdapter(
             factory.createMidnightAdapter(
                 address(realVault), allDurations, configureGateFactory ? address(gateFactory) : address(0), bytes32(0)

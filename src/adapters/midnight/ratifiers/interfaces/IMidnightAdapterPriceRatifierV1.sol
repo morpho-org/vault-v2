@@ -57,7 +57,6 @@ interface IMidnightAdapterPriceRatifierV1 is IRatifier {
 
     /// GETTERS ///
     function adapterFactory() external view returns (address);
-    function midnight() external view returns (address);
     function DOMAIN_SEPARATOR() external view returns (bytes32);
 
     function isRootRatified(address maker, bytes32 root) external view returns (bool);

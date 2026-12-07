@@ -49,9 +49,9 @@ abstract contract MidnightAdapterRatifiersV1Test is Test {
         taker = makeAddr("taker");
         vault = new VaultV2Mock(address(0), address(this), address(this), allocator, sentinel);
         adapterFactory = makeAddr("adapterFactory");
-        vm.mockCall(adapterFactory, abi.encodeCall(IMidnightAdapterFactory.midnight, ()), abi.encode(address(midnight)));
         vm.mockCall(adapterFactory, abi.encodeCall(IMidnightAdapterFactory.isCreated, (maker)), abi.encode(true));
         vm.mockCall(maker, abi.encodeCall(IMidnightAdapterBase.parentVault, ()), abi.encode(address(vault)));
+        vm.mockCall(maker, abi.encodeCall(IMidnightAdapterBase.midnight, ()), abi.encode(address(midnight)));
         ratifier = isRate()
             ? IMidnightAdapterPriceRatifierV1(address(new MidnightAdapterRateRatifierV1(adapterFactory)))
             : IMidnightAdapterPriceRatifierV1(address(new MidnightAdapterPriceRatifierV1(adapterFactory)));
@@ -500,9 +500,8 @@ abstract contract MidnightAdapterRatifiersV1Test is Test {
         );
     }
 
-    function testAdapterFactoryAndMidnightImmutables() public view {
+    function testAdapterFactory() public view {
         assertEq(ratifier.adapterFactory(), adapterFactory);
-        assertEq(ratifier.midnight(), address(midnight));
     }
 
     function testSetIsRootRatifiedRevertsIfMakerNotCreated(address fakeMaker) public {
@@ -522,21 +521,6 @@ abstract contract MidnightAdapterRatifiersV1Test is Test {
         vm.prank(allocator);
         vm.expectRevert(IMidnightAdapterPriceRatifierV1.Unauthorized.selector);
         ratifier.setIsRootRatifiedWithSig(fakeMaker, bytes32(0), 0, true, 0, block.timestamp, sig.v, sig.r, sig.s);
-    }
-
-    function testDelegationUsesPinnedMidnightNotMakerMidnight() public {
-        address fakeMidnight = makeAddr("fakeMidnight");
-        vm.mockCall(maker, abi.encodeCall(IMidnightAdapterBase.midnight, ()), abi.encode(fakeMidnight));
-        vm.mockCall(fakeMidnight, abi.encodeCall(IMidnight.isAuthorized, (allocator, taker)), abi.encode(true));
-
-        vm.prank(taker);
-        vm.expectRevert(IMidnightAdapterPriceRatifierV1.Unauthorized.selector);
-        ratifier.setIsRootRatified(maker, bytes32(0), true, allocator);
-
-        Signature memory sig = signature(bytes32(0), true, 0, block.timestamp, allocatorKey);
-        vm.prank(taker);
-        vm.expectRevert(IMidnightAdapterPriceRatifierV1.Unauthorized.selector);
-        ratifier.setIsRootRatifiedWithSig(maker, bytes32(0), 0, true, 0, block.timestamp, sig.v, sig.r, sig.s);
     }
 }
 
