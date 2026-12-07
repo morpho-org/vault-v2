@@ -11,9 +11,9 @@ import {Signature} from "../lib/midnight/src/ratifiers/interfaces/IEcrecoverRati
 import {SET_IS_ROOT_RATIFIED_SUCCESS} from "../lib/midnight/src/ratifiers/interfaces/IRatifiersV1Common.sol";
 import {MidnightAdapterPriceRatifierV1} from "../src/adapters/midnight/ratifiers/MidnightAdapterPriceRatifierV1.sol";
 import {MidnightAdapterRateRatifierV1} from "../src/adapters/midnight/ratifiers/MidnightAdapterRateRatifierV1.sol";
+import {DOMAIN_TYPEHASH} from "../src/libraries/ConstantsLib.sol";
 import {
-    IMidnightAdapterPriceRatifierV1,
-    EIP712_DOMAIN_TYPEHASH
+    IMidnightAdapterPriceRatifierV1
 } from "../src/adapters/midnight/ratifiers/interfaces/IMidnightAdapterPriceRatifierV1.sol";
 import {
     IMidnightAdapterRateRatifierV1
@@ -90,7 +90,7 @@ abstract contract MidnightAdapterRatifiersV1Test is Test {
         bytes32 typeHash =
             isRate() ? HashLib.rateRatifierV1OfferTreeTypeHash(0) : HashLib.priceRatifierV1OfferTreeTypeHash(0);
         bytes32 structHash = keccak256(abi.encode(typeHash, maker, root, status, nonce, deadline));
-        bytes32 domain = keccak256(abi.encode(EIP712_DOMAIN_TYPEHASH, block.chainid, address(ratifier)));
+        bytes32 domain = keccak256(abi.encode(DOMAIN_TYPEHASH, block.chainid, address(ratifier)));
         (sig.v, sig.r, sig.s) = vm.sign(key, keccak256(bytes.concat("\x19\x01", domain, structHash)));
     }
 
@@ -104,7 +104,7 @@ abstract contract MidnightAdapterRatifiersV1Test is Test {
     function testDomainSeparator() public view {
         assertEq(
             IMidnightAdapterPriceRatifierV1(address(ratifier)).DOMAIN_SEPARATOR(),
-            keccak256(abi.encode(EIP712_DOMAIN_TYPEHASH, block.chainid, address(ratifier)))
+            keccak256(abi.encode(DOMAIN_TYPEHASH, block.chainid, address(ratifier)))
         );
     }
 
@@ -387,7 +387,7 @@ abstract contract MidnightAdapterRatifiersV1Test is Test {
         bytes32 typeHash =
             isRate() ? HashLib.rateRatifierV1OfferTreeTypeHash(1) : HashLib.priceRatifierV1OfferTreeTypeHash(1);
         bytes32 structHash = keccak256(abi.encode(typeHash, maker, root, true, uint128(0), block.timestamp));
-        bytes32 domain = keccak256(abi.encode(EIP712_DOMAIN_TYPEHASH, block.chainid, address(ratifier)));
+        bytes32 domain = keccak256(abi.encode(DOMAIN_TYPEHASH, block.chainid, address(ratifier)));
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(allocatorKey, keccak256(bytes.concat("\x19\x01", domain, structHash)));
         vm.prank(allocator);
         ratifier.setIsRootRatifiedWithSig(maker, root, 1, true, 0, block.timestamp, v, r, s);

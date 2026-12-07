@@ -2,11 +2,7 @@
 // Copyright (c) 2026 Morpho Association
 pragma solidity 0.8.37;
 
-import {
-    IMidnightAdapterRateRatifierV1,
-    Ratification,
-    EIP712_DOMAIN_TYPEHASH
-} from "./interfaces/IMidnightAdapterRateRatifierV1.sol";
+import {IMidnightAdapterRateRatifierV1} from "./interfaces/IMidnightAdapterRateRatifierV1.sol";
 import {SET_IS_ROOT_RATIFIED_SUCCESS} from "../../../../lib/midnight/src/ratifiers/interfaces/IRatifiersV1Common.sol";
 import {IMidnight, Offer} from "../../../../lib/midnight/src/interfaces/IMidnight.sol";
 import {CALLBACK_SUCCESS, WAD} from "../../../../lib/midnight/src/libraries/ConstantsLib.sol";
@@ -15,6 +11,7 @@ import {UtilsLib} from "../../../../lib/midnight/src/libraries/UtilsLib.sol";
 import {HashLib} from "../../../../lib/midnight/src/ratifiers/libraries/HashLib.sol";
 
 import {IVaultV2} from "../../../interfaces/IVaultV2.sol";
+import {DOMAIN_TYPEHASH} from "../../../libraries/ConstantsLib.sol";
 import {IMidnightAdapter} from "../interfaces/IMidnightAdapter.sol";
 
 /// @dev See comments in lib/midnight/src/ratifiers/RateRatifierV1.sol. The difference is that roots are ratified by the parent vault's allocators and sentinels instead of the maker's authorized addresses.
@@ -23,6 +20,11 @@ import {IMidnightAdapter} from "../interfaces/IMidnightAdapter.sol";
 /// @dev Approved roots remain ratified after an allocator is removed, until explicitly unratified.
 contract MidnightAdapterRateRatifierV1 is IMidnightAdapterRateRatifierV1 {
     using UtilsLib for uint256;
+
+    struct Ratification {
+        bool isRootRatified;
+        uint128 rootNonce;
+    }
 
     mapping(address maker => mapping(bytes32 root => Ratification)) public ratification;
 
@@ -95,7 +97,7 @@ contract MidnightAdapterRateRatifierV1 is IMidnightAdapterRateRatifierV1 {
 
     /// forge-lint: disable-next-item(mixed-case-function)
     function DOMAIN_SEPARATOR() public view returns (bytes32) {
-        return keccak256(abi.encode(EIP712_DOMAIN_TYPEHASH, block.chainid, address(this)));
+        return keccak256(abi.encode(DOMAIN_TYPEHASH, block.chainid, address(this)));
     }
 
     function isRatified(Offer memory offer, bytes memory ratifierData, address taker) external view returns (bytes32) {

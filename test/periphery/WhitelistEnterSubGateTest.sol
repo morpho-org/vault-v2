@@ -5,11 +5,8 @@ pragma solidity ^0.8.0;
 import {IEnterGate} from "../../lib/midnight/src/interfaces/IGate.sol";
 import {Test} from "../../lib/forge-std/src/Test.sol";
 import {WhitelistEnterSubGate} from "../../src/adapters/midnight/gates/WhitelistEnterSubGate.sol";
-import {
-    IWhitelistEnterSubGate,
-    SET_IS_WHITELISTED_TYPEHASH,
-    EIP712_DOMAIN_TYPEHASH
-} from "../../src/adapters/midnight/gates/interfaces/IWhitelistEnterSubGate.sol";
+import {DOMAIN_TYPEHASH} from "../../src/libraries/ConstantsLib.sol";
+import {IWhitelistEnterSubGate} from "../../src/adapters/midnight/gates/interfaces/IWhitelistEnterSubGate.sol";
 
 bytes constant SET_IS_WHITELISTED_TYPE =
     "SetIsWhitelisted(bool creditSide,address account,bool newIsWhitelisted,uint256 nonce,uint256 deadline)";
@@ -52,22 +49,19 @@ contract WhitelistEnterSubGateTest is Test {
         view
         returns (uint8 v, bytes32 r, bytes32 s)
     {
-        bytes32 hashStruct =
-            keccak256(abi.encode(SET_IS_WHITELISTED_TYPEHASH, creditSide, account, listed, nonce, deadline));
+        bytes32 hashStruct = keccak256(
+            abi.encode(keccak256(SET_IS_WHITELISTED_TYPE), creditSide, account, listed, nonce, deadline)
+        );
         bytes32 digest = keccak256(bytes.concat("\x19\x01", gate.DOMAIN_SEPARATOR(), hashStruct));
         return vm.sign(pk, digest);
     }
 
-    function testSetIsWhitelistedTypeHash() public pure {
-        assertEq(SET_IS_WHITELISTED_TYPEHASH, keccak256(SET_IS_WHITELISTED_TYPE));
-    }
-
     function testEip712DomainTypeHash() public pure {
-        assertEq(EIP712_DOMAIN_TYPEHASH, keccak256(EIP712_DOMAIN_TYPE));
+        assertEq(DOMAIN_TYPEHASH, keccak256(EIP712_DOMAIN_TYPE));
     }
 
     function testDomainSeparator() public view {
-        bytes32 expected = keccak256(abi.encode(EIP712_DOMAIN_TYPEHASH, block.chainid, address(gate)));
+        bytes32 expected = keccak256(abi.encode(DOMAIN_TYPEHASH, block.chainid, address(gate)));
         assertEq(gate.DOMAIN_SEPARATOR(), expected);
     }
 

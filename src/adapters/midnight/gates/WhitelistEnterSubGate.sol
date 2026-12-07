@@ -2,11 +2,8 @@
 // Copyright (c) 2026 Morpho Association
 pragma solidity 0.8.37;
 
-import {
-    IWhitelistEnterSubGate,
-    SET_IS_WHITELISTED_TYPEHASH,
-    EIP712_DOMAIN_TYPEHASH
-} from "./interfaces/IWhitelistEnterSubGate.sol";
+import {IWhitelistEnterSubGate} from "./interfaces/IWhitelistEnterSubGate.sol";
+import {DOMAIN_TYPEHASH} from "../../../libraries/ConstantsLib.sol";
 
 /// @dev This subgate restricts which accounts can increase their credit or debt in the markets of the enter gates that use it.
 /// @dev Each side (credit, debt) has one whitelist for all these markets. Only whitelisted accounts can enter on that side.
@@ -16,6 +13,10 @@ import {
 /// @dev Use this contract through an enter gate, which can add admissions on top of these checks.
 /// @dev If block.chainid changes (hard fork), the EIP-712 domain separator changes and previously signed messages are no longer valid.
 contract WhitelistEnterSubGate is IWhitelistEnterSubGate {
+    bytes32 internal constant SET_IS_WHITELISTED_TYPEHASH = keccak256(
+        "SetIsWhitelisted(bool creditSide,address account,bool newIsWhitelisted,uint256 nonce,uint256 deadline)"
+    );
+
     /// STORAGE ///
     bool public immutable CREDIT_OPEN;
     bool public immutable DEBT_OPEN;
@@ -90,7 +91,7 @@ contract WhitelistEnterSubGate is IWhitelistEnterSubGate {
 
     /// forge-lint: disable-next-item(mixed-case-function)
     function DOMAIN_SEPARATOR() public view returns (bytes32) {
-        return keccak256(abi.encode(EIP712_DOMAIN_TYPEHASH, block.chainid, address(this)));
+        return keccak256(abi.encode(DOMAIN_TYPEHASH, block.chainid, address(this)));
     }
 
     function creditIncreaseAllowed(address account) external view returns (bool) {
