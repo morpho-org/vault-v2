@@ -17,7 +17,7 @@ contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
 
     mapping(address account => bool) public admitterFactory;
 
-    address transient admitted;
+    address public transient admitted;
 
     constructor(address _subGate, bool _admitEnabled) {
         subGate = _subGate;
