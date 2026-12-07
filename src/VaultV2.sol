@@ -92,7 +92,7 @@ import {IReceiveSharesGate, ISendSharesGate, IReceiveAssetsGate, ISendAssetsGate
 /// - Adapters should not revert on realAssets.
 /// - The token should not revert on transfer and transferFrom if balances and approvals are right.
 /// - The token should not revert on transfer to self.
-/// - totalAssets and totalSupply must stay below ~10^35. Initially there are max(1, 10^(18-assetDecimals)) share units per asset unit.
+/// - totalAssets and totalSupply must stay below ~10^35. Initially there are max(1, 10^(18-assetDecimals)) shares per asset.
 /// - The vault is pinged at least every 10 years.
 /// - Adapters must not revert on deallocate if the underlying markets are liquid.
 ///
@@ -138,7 +138,7 @@ import {IReceiveSharesGate, ISendSharesGate, IReceiveAssetsGate, ISendAssetsGate
 /// @dev The curator cannot do actions that can directly hurt depositors without going through a timelock.
 /// @dev Allocators can move funds between markets in the boundaries set by caps without going through timelocks. They can also set the liquidity adapter and data, which can prevent deposits and/or withdrawals (it cannot prevent "in-kind redemptions" with forceDeallocate though). Allocators also set the maxRate.
 /// @dev Warning: if setIsAllocator is timelocked, removing an allocator will take time.
-/// @dev Roles assigned by the owner or curator do not require acceptance by the recipient.
+/// @dev Roles are not "two-step", so the owner and curator can give a role to anyone, but it does not mean that they will exercise it.
 ///
 /// MISC
 /// @dev Zero checks are not systematically performed.
