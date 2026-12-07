@@ -161,6 +161,7 @@ One gate can be the enterGate of multiple markets.
 For ordinary permission checks, the gate calls its `subGate` with the account.
 During `forceDeallocate`, a Midnight adapter from a registered factory can temporarily admit a shareholder of its parent vault to receive credit without subgate approval.
 The adapter sells through its own offer and is the buyer callback of that sale: it clears the admission in that callback, before Midnight transfers the loan token, so neither the buyer nor the token can reuse it.
+`IKRCompatibleEnterGate` needs a credit-side `roleSetter` on its subgate to add adapter factories, even when the credit side is open.
 `IKRCompatibleEnterGateFactory` deploys `IKRCompatibleEnterGate` contracts.
 
 ### `WhitelistEnterSubGate`
