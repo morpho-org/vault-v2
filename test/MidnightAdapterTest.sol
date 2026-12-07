@@ -4198,6 +4198,7 @@ contract MidnightAdapterTest is Test {
         realVault.forceDeallocate(address(adapter), abi.encode(boughtOffer.market, buyer), 0.5e18, address(this));
 
         assertFalse(IKRCompatibleEnterGate(wrapper).canIncreaseCredit(buyer));
+        assertFalse(adapter.inForceDeallocate());
         assertFalse(adapter.admitting());
         assertEq(midnight.credit(_marketId(boughtOffer.market), buyer), 0.5e18);
     }

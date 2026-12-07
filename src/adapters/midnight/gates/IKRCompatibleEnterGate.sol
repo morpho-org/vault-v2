@@ -8,7 +8,7 @@ import {IIKRCompatibleEnterGate} from "./interfaces/IIKRCompatibleEnterGate.sol"
 
 /// @dev Uses a subgate and allows temporary admission to increase credit during forceDeallocate.
 /// @dev Any market, on any Midnight, can use this gate as its enterGate. The subgate's permissions apply to all of them.
-/// @dev roleSetter permanently registers adapter factories. The gate checks that the caller was deployed by a registered factory.
+/// @dev The credit-side roleSetter of subGate permanently registers adapter factories. The gate checks that the caller was deployed by a registered factory.
 /// @dev An adapter created for a fake vault can admit any account because the fake vault controls the share balance check, but the adapter cannot sell credit it does not hold.
 /// @dev Registered adapter factories are trusted to always return true to isCreated on adapters they deployed, and their adapters must behave correctly. Otherwise, in-kind redemptions can be blocked even when admitEnabled is set to true.
 contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
@@ -18,13 +18,14 @@ contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
 
     mapping(address account => bool) public admitterFactory;
 
-    address transient admitted;
+    address public transient admitted;
 
     constructor(address _subGate, bool _admitEnabled) {
         subGate = _subGate;
         admitEnabled = _admitEnabled;
     }
 
+    /// @dev Returns the credit-side roleSetter of subGate. Must be non-zero to register adapter factories.
     function roleSetter() public view returns (address) {
         return IEnterSubGate(subGate).roleSetter(true);
     }
