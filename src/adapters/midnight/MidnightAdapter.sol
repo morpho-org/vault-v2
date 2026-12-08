@@ -36,7 +36,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev Buy offers must set callbackData to abi.encode(adapter, data) to select where the liquidity will be deallocated, or to abi.encode(address(0), "") to pull the liquidity from the vault's idle funds.
 /// @dev The liquidity cannot be deallocated from this adapter.
 /// @dev Sub-ratifiers can constrain the funding source of maker buys if needed.
-/// @dev Takers can call buyerAssetsBound to cap their take by the assets that the funding source can provide. Only meaningfully bounds if the source is idle assets or the adapter itself.
+/// @dev Takers can call buyerAssetsBound to cap their take by the assets that the funding source can provide. Only meaningfully bounds if the source is idle assets.
 ///
 /// SELLING
 /// @dev A sale has a shortfall when the proceeds are less than the amortized value of the sold net credit.
@@ -868,23 +868,10 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     /// @dev Takers receive the amount to take per offer from the routing layer. But the routing layer is asynchronous/offchain, and might not be up to date on the chain's latest state. To counter this, takers can query atomically this function to cap their take.
     /// @dev Ignores some reasons why the bound might be smaller, such as caps, wrong loan token... But the routing layer can take that into account.
     /// @dev Reverts if data is not well formed.
-    /// @dev Under-estimates the real bound if the funding market is the bought market.
-    /// @dev Otherwise, can over-estimate the real bound.
     /// @dev Returns type(uint256).max if the funding source is another adapter.
-    function buyerAssetsBound(bytes32 id, Market calldata, address, bytes calldata data)
-        external
-        view
-        returns (uint256)
-    {
-        (address fundingAdapter, bytes memory fundingData) = abi.decode(data, (address, bytes));
+    function buyerAssetsBound(bytes32, Market calldata, address, bytes calldata data) external view returns (uint256) {
+        (address fundingAdapter,) = abi.decode(data, (address, bytes));
         if (fundingAdapter == address(0)) return IERC20(asset).balanceOf(parentVault);
-        if (fundingAdapter != address(this)) return type(uint256).max;
-        Market memory fundingMarket = abi.decode(fundingData, (Market));
-        bytes32 fundingMarketId = IdLib.toId(fundingMarket);
-        (uint128 credit, uint128 pendingFee,) =
-            IMidnight(midnight).updatePositionView(fundingMarket, fundingMarketId, address(this));
-        // Until the vault allocates the buy, its allocation only covers the net credit held before the buy.
-        if (fundingMarketId == id) credit -= pendingFee;
-        return MathLib.min(credit, IMidnight(midnight).withdrawable(fundingMarketId));
+        return type(uint256).max;
     }
 }
