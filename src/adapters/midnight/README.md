@@ -21,6 +21,7 @@ The shareholder can then withdraw from the vault to complete the in-kind redempt
 
 `maxMarkets()` bounds the worst-case gas cost of in-kind redemptions, since valuing the adapter and finding the markets to redeem from scale with the number of active markets.
 A decrease of `maxMarkets()` only blocks new markets, so `marketIdsLength()` can be above `maxMarkets()`.
+Without a timelocked change, the number of markets to iterate over is at most `max(maxMarkets(), marketIdsLength())`.
 
 ### Enter gates
 
