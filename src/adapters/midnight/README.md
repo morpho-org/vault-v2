@@ -91,7 +91,7 @@ Bad debt reduces `realAssets` immediately without changing the `netRate` of the 
 
 ### Funding
 
-Buys can use the idle assets of the vault, assets deallocated from another adapter, or withdrawable liquidity from the markets of the adapter.
+Buys can use the idle assets of the vault or assets deallocated from another adapter.
 On buys, the callback data of the trade selects the funding source, and allocators control it (as part of the take function arguments, or of the offer callback data).
 Allocators and sentinels can withdraw assets from a Midnight market of the adapter.
 

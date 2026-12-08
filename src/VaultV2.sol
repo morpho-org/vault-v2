@@ -30,7 +30,7 @@ import {IReceiveSharesGate, ISendSharesGate, IReceiveAssetsGate, ISendAssetsGate
 /// SHARE PRICE
 /// @dev The share price can go down if the vault incurs some losses.
 /// @dev To get some additional bounds on the share price upon interactions, a check must be performed on top.
-/// @dev Interest/loss are accounted only once per transaction (at the first interaction with the vault).
+/// @dev Interest and losses are accounted for at the first call to accrueInterest in a transaction. deallocate does not accrue, and forceDeallocate deallocates before accruing in withdraw.
 /// @dev Donations increase the share price but not faster than the maxRate.
 /// @dev The vault has 1 virtual asset and a decimal offset of max(0, 18 - assetDecimals). In order to protect against inflation attacks, the vault might need to be seeded with an initial deposit. See https://docs.openzeppelin.com/contracts/5.x/erc4626#inflation-attack
 /// @dev Adapters may incur small dust losses due to rounding errors. If repeated, and the vault has very few assets, these could potentially lead to an abnormal deflation of the share price. To mitigate this risk, the vault should be seeded with a sufficient amount of assets to ensure that each interaction results in very small relative changes to the share price.
@@ -59,7 +59,7 @@ import {IReceiveSharesGate, ISendSharesGate, IReceiveAssetsGate, ISendAssetsGate
 /// - They must report changes in allocation to the Vault (through allocate/deallocate).
 /// - They must return the right ids on allocate/deallocate. Returned ids must not repeat.
 /// - After a call to deallocate, the vault must have an approval to transfer at least `assets` from the adapter.
-/// - They must make it possible to make deallocate possible (for in-kind redemptions).
+/// - They must provide a way to deallocate for in-kind redemptions even when the underlying markets are illiquid.
 /// - The totalAssets() calculation ignores markets for which the vault has no allocation.
 /// - During realAssets and allocate, they must not reenter the vault, directly or indirectly, via CALL or STATICCALL, except to call allocation. They might not statically prevent it, but the curator must not interact with markets that can re-enter the vault.
 /// - After an update, the sum of the changes returned after interactions with a given market must be exactly the current estimated position.
@@ -92,7 +92,7 @@ import {IReceiveSharesGate, ISendSharesGate, IReceiveAssetsGate, ISendAssetsGate
 /// - Adapters should not revert on realAssets.
 /// - The token should not revert on transfer and transferFrom if balances and approvals are right.
 /// - The token should not revert on transfer to self.
-/// - totalAssets and totalSupply must stay below ~10^35. Initially there are min(1, 10^(18-decimals)) shares per asset.
+/// - totalAssets and totalSupply must stay below ~10^35. Initially there are max(1, 10^(18-assetDecimals)) shares per asset.
 /// - The vault is pinged at least every 10 years.
 /// - Adapters must not revert on deallocate if the underlying markets are liquid.
 ///
@@ -138,7 +138,7 @@ import {IReceiveSharesGate, ISendSharesGate, IReceiveAssetsGate, ISendAssetsGate
 /// @dev The curator cannot do actions that can directly hurt depositors without going through a timelock.
 /// @dev Allocators can move funds between markets in the boundaries set by caps without going through timelocks. They can also set the liquidity adapter and data, which can prevent deposits and/or withdrawals (it cannot prevent "in-kind redemptions" with forceDeallocate though). Allocators also set the maxRate.
 /// @dev Warning: if setIsAllocator is timelocked, removing an allocator will take time.
-/// @dev Roles are not "two-step", so anyone can give a role to anyone, but it does not mean that they will exercise it.
+/// @dev Roles are not "two-step", so the owner and curator can give a role to anyone, but it does not mean that they will exercise it.
 ///
 /// MISC
 /// @dev Zero checks are not systematically performed.
@@ -263,7 +263,7 @@ contract VaultV2 is IVaultV2 {
         lastUpdate = uint64(block.timestamp);
         uint256 assetDecimals = IERC20(_asset).decimals();
         uint256 decimalOffset = uint256(18).zeroFloorSub(assetDecimals);
-        // forge-lint: disable-next-item(unsafe-typecast) safe because assetDecimals + decimalOffset <= 18.
+        // forge-lint: disable-next-item(unsafe-typecast) safe because the sum is max(18, assetDecimals) and decimals() returns a uint8.
         decimals = uint8(assetDecimals + decimalOffset);
         virtualShares = 10 ** decimalOffset;
         emit EventsLib.Constructor(_owner, _asset);
