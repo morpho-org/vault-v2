@@ -13,6 +13,9 @@ import {OracleMock} from "../lib/morpho-blue/test/mocks/OracleMock.sol";
 import {VaultV2Mock} from "./mocks/VaultV2Mock.sol";
 import {AdapterMock} from "./mocks/AdapterMock.sol";
 import {IERC20} from "../src/interfaces/IERC20.sol";
+import {IERC4626} from "../src/interfaces/IERC4626.sol";
+import {ERC4626Mock} from "./mocks/ERC4626Mock.sol";
+import {ERC4626} from "../lib/metamorpho/lib/openzeppelin-contracts/contracts/token/ERC20/extensions/ERC4626.sol";
 import {IAdapter} from "../src/interfaces/IAdapter.sol";
 import {
     IMidnightAdapter,
@@ -4768,11 +4771,16 @@ contract MidnightAdapterTest is Test {
         bytes memory callbackData = abi.encode(address(adapter), abi.encode(initial.market));
         uint256 netCredit = adapter.marketData(marketId).netCredit;
         (uint256 credit,,) = midnight.updatePositionView(initial.market, marketId, address(adapter));
-        assertLt(netCredit, credit, "pending fee");
-        assertEq(adapter.buyerAssetsBound(marketId, initial.market, address(adapter), callbackData), netCredit, "bound");
+        uint256 ttm = initial.market.maturity - vm.getBlockTimestamp();
+        uint256 expectedBound = netCredit.mulDivDown(WAD, WAD - uint256(MAX_CONTINUOUS_FEE) * ttm);
+        assertLt(netCredit, expectedBound, "pending fee");
+        assertLt(expectedBound, credit, "accrued fee");
+        assertEq(
+            adapter.buyerAssetsBound(marketId, initial.market, address(adapter), callbackData), expectedBound, "bound"
+        );
         assertEq(adapter.buyerAssetsBound(bytes32(0), initial.market, address(adapter), callbackData), credit, "other");
 
-        Offer memory next = makeBuyOffer(initial.market.maturity - vm.getBlockTimestamp(), 1e18, discountTick);
+        Offer memory next = makeBuyOffer(ttm, 1e18, discountTick);
         next.group = bytes32("same market");
         next.callbackData = callbackData;
         next.maxUnits = uint128(TakeAmountsLib.buyerAssetsToUnits(address(midnight), marketId, next, credit));
@@ -4781,18 +4789,90 @@ contract MidnightAdapterTest is Test {
         vm.expectRevert(ErrorsLib.CastOverflow.selector);
         take(next);
 
-        next.maxUnits = uint128(TakeAmountsLib.buyerAssetsToUnits(address(midnight), marketId, next, netCredit));
+        next.maxUnits = uint128(TakeAmountsLib.buyerAssetsToUnits(address(midnight), marketId, next, expectedBound));
         uint256 withdrawableBefore = midnight.withdrawable(marketId);
         take(next);
-        assertEq(midnight.withdrawable(marketId), withdrawableBefore - netCredit, "funded by the bought market");
+        assertEq(midnight.withdrawable(marketId), withdrawableBefore - expectedBound, "funded by the bought market");
     }
 
-    function testBuyerAssetsBoundOtherAdapter(address fundingAdapter, bytes memory fundingData) public view {
-        vm.assume(fundingAdapter != address(0) && fundingAdapter != address(adapter));
-        bytes memory callbackData = abi.encode(fundingAdapter, fundingData);
-        assertEq(
-            adapter.buyerAssetsBound(bytes32(0), storedOffer.market, address(adapter), callbackData), type(uint256).max
+    function testBuyerAssetsBoundSameMarketTakeSucceeds(
+        uint256 firstFee,
+        uint256 newFee,
+        uint256 elapsed,
+        uint256 price
+    ) public {
+        firstFee = bound(firstFee, 0, MAX_CONTINUOUS_FEE);
+        newFee = bound(newFee, 0, MAX_CONTINUOUS_FEE);
+        elapsed = bound(elapsed, 0, 6 days);
+        price = bound(price, 0.5e18, 0.99e18);
+        midnight.setDefaultContinuousFee(address(loanToken), firstFee);
+        Offer memory initial = freshPosition(discountTick);
+        bytes32 marketId = _marketId(initial.market);
+        uint256 debt = midnight.debt(marketId, taker);
+        vm.prank(taker);
+        midnight.repay(initial.market, debt, taker, address(0), "");
+        skip(elapsed);
+        midnight.setMarketContinuousFee(marketId, newFee);
+
+        Offer memory next = makeBuyOffer(
+            initial.market.maturity - vm.getBlockTimestamp(), 1e18, TickLib.priceToTick(price, DEFAULT_TICK_SPACING)
         );
+        next.group = bytes32("same market");
+        next.callbackData = abi.encode(address(adapter), abi.encode(initial.market));
+        uint256 buyerAssetsBound = adapter.buyerAssetsBound(marketId, next.market, address(adapter), next.callbackData);
+        next.maxUnits = uint128(TakeAmountsLib.buyerAssetsToUnits(address(midnight), marketId, next, buyerAssetsBound));
+        deal(storedCollaterals[0].token, address(this), next.maxUnits);
+        midnight.supplyCollateral(initial.market, 0, next.maxUnits, taker);
+        uint256 withdrawableBefore = midnight.withdrawable(marketId);
+        take(next);
+        assertEq(midnight.withdrawable(marketId), withdrawableBefore - buyerAssetsBound, "funded by the bought market");
+    }
+
+    function testBuyerAssetsBoundOtherAdapter(uint256 allocated) public {
+        allocated = bound(allocated, MIN_TEST_ASSETS, MAX_TEST_ASSETS - 1);
+        ERC4626Mock morphoVaultV1 = new ERC4626Mock(address(loanToken));
+        address fundingAdapter =
+            deployCode("MorphoVaultV1Adapter.sol", abi.encode(address(parentVault), address(morphoVaultV1)));
+        deal(address(loanToken), address(parentVault), allocated);
+        parentVault.allocate(fundingAdapter, hex"", allocated);
+
+        Offer memory offer = makeBuyOffer(30 days, allocated + 1, MAX_TICK);
+        offer.callbackData = abi.encode(
+            fundingAdapter, hex"", address(morphoVaultV1), abi.encodeCall(IERC4626.maxWithdraw, (fundingAdapter))
+        );
+        midnight.supplyCollateral(offer.market, 0, offer.maxUnits, taker);
+        midnight.supplyCollateral(offer.market, 1, offer.maxUnits, taker);
+        bytes32 marketId = _marketId(offer.market);
+        assertEq(
+            adapter.buyerAssetsBound(marketId, offer.market, address(adapter), offer.callbackData), allocated, "bound"
+        );
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                ERC4626.ERC4626ExceededMaxWithdraw.selector, fundingAdapter, allocated + 1, allocated
+            )
+        );
+        take(offer);
+
+        offer.maxUnits = uint128(allocated);
+        take(offer);
+        assertEq(adapter.marketData(marketId).netCredit, allocated, "bought the bound");
+        assertEq(morphoVaultV1.maxWithdraw(fundingAdapter), 0, "funding adapter");
+    }
+
+    function testBuyerAssetsBoundCallFails(address fundingAdapter, bytes memory fundingData) public {
+        vm.assume(fundingAdapter != address(0) && fundingAdapter != address(adapter));
+        bytes memory callbackData = abi.encode(
+            fundingAdapter, fundingData, address(loanToken), abi.encodeCall(IERC4626.maxWithdraw, (fundingAdapter))
+        );
+        vm.expectRevert(IMidnightAdapterBase.BoundCallFailed.selector);
+        adapter.buyerAssetsBound(bytes32(0), storedOffer.market, address(adapter), callbackData);
+    }
+
+    function testBuyerAssetsBoundOtherAdapterWithoutBoundCall(address fundingAdapter) public {
+        vm.assume(fundingAdapter != address(0) && fundingAdapter != address(adapter));
+        vm.expectRevert();
+        adapter.buyerAssetsBound(bytes32(0), storedOffer.market, address(adapter), abi.encode(fundingAdapter, hex""));
     }
 
     function testOnSellNotMidnight(address caller) public {

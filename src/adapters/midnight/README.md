@@ -95,7 +95,7 @@ Buys can use the idle assets of the vault, assets deallocated from another adapt
 On buys, the callback data of the trade selects the funding source, and allocators control it (as part of the take function arguments, or of the offer callback data).
 Allocators and sentinels can withdraw assets from a Midnight market of the adapter.
 
-`buyerAssetsBound` returns the maximum assets that the funding source of a buy offer can provide if the source is idle assets or a market of the adapter. Otherwise it returns `type(uint256).max`.
+`buyerAssetsBound` returns the maximum assets that the funding source of a buy offer can provide if the source is idle assets or a market of the adapter. If the source is another adapter, the offer may specify a static call that returns the bound: its callback data is then `abi.encode(fundingAdapter, fundingData, boundTarget, boundData)`. Without it, `buyerAssetsBound` reverts.
 
 ### Sub-ratifiers
 

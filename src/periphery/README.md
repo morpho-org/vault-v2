@@ -5,6 +5,7 @@ Blue public allocator contracts are in [blue-public-allocator](./blue-public-all
 Gate contracts are in [gates](./gates/).
 Midnight enter gate and subgate contracts are in [midnight](../adapters/midnight/).
 Adapter registry contracts are in [registries](./registries/).
+Buyer assets bound contracts are in [bounds](./bounds/).
 
 ## Blue Public Allocator
 
@@ -29,6 +30,12 @@ If an account transfers shares to another account, for example into another prot
 `WhitelistSendAssetsGate` is an implementation of the vault's `sendAssetsGate`.
 It restricts who can send assets into the vault on deposits and mints.
 Whitelisted accounts can still deposit assets that originally belong to non-whitelisted accounts, so this gate does not fully restrict whose funds can enter the vault.
+
+## Buyer assets bounds
+
+For a buy offer funded by another adapter, `MidnightAdapter.buyerAssetsBound` returns the result of a static call that the offer specifies.
+`MorphoMarketV1AdapterV2Bound` is a target for offers funded by a `MorphoMarketV1AdapterV2`: `buyerAssetsBound(adapter, marketParams)` returns the maximum assets that the vault can deallocate from the market.
+Offers funded by a `MorphoVaultV1Adapter` do not need such a contract: they can specify a call to `maxWithdraw(adapter)` on the Morpho Vault V1.
 
 ## Registries
 

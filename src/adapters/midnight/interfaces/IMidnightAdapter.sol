@@ -81,6 +81,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IBuyerA
     error TooManyDurations();
     error DurationsNotIncreasing();
     error DurationTooHigh();
+    error BoundCallFailed();
     error BuyAtLoss();
     error UnauthorizedBuy();
     error BuyPostMaturity();

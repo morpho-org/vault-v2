@@ -36,7 +36,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev Buy offers must set callbackData to abi.encode(adapter, data) to select where the liquidity will be deallocated, to abi.encode(address(0), "") to pull the liquidity from the vault's idle funds, or to abi.encode(address(this), abi.encode(market)) to withdraw from a Midnight market on the adapter.
 /// @dev For self-funding, data is abi.encode(fundingMarket).
 /// @dev Sub-ratifiers can constrain the funding source of maker buys if needed.
-/// @dev Takers can call buyerAssetsBound to cap their take by the assets that the funding source can provide. Only meaningfully bounds if the source is idle assets or the adapter itself.
+/// @dev Takers can call buyerAssetsBound to cap their take by the assets that the funding source can provide. If the source is another adapter, the offer may specify a static call that returns the bound: callbackData is then abi.encode(adapter, data, boundTarget, boundData). Without it, buyerAssetsBound reverts.
 ///
 /// SELLING
 /// @dev A sale has a shortfall when the proceeds are less than the amortized value of the sold net credit.
@@ -578,6 +578,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
             IVaultV2(parentVault).accrueInterest();
             (inProgressBuyMarketId, inProgressBuyNetCredit, inProgressBuyNetRate) = (bytes32(0), 0, 0);
 
+            // data may contain additional information after fundingAdapter and fundingData (see buyerAssetsBound).
             (address fundingAdapter, bytes memory fundingData) = abi.decode(data, (address, bytes));
             if (fundingAdapter == address(this)) {
                 (bytes32[] memory _ids, int256 change) = withdrawToVault(abi.decode(fundingData, (Market)), buyerAssets);
@@ -871,7 +872,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     /// @dev Reverts if data is not well formed.
     /// @dev Under-estimates the real bound if the funding market is the bought market.
     /// @dev Otherwise, can over-estimate the real bound.
-    /// @dev Returns type(uint256).max if the funding source is another adapter.
+    /// @dev If the funding source is another adapter, data is abi.encode(fundingAdapter, fundingData, boundTarget, boundData). The bound is then the result of the static call of boundTarget with boundData.
     function buyerAssetsBound(bytes32 id, Market calldata, address, bytes calldata data)
         external
         view
@@ -879,13 +880,24 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     {
         (address fundingAdapter, bytes memory fundingData) = abi.decode(data, (address, bytes));
         if (fundingAdapter == address(0)) return IERC20(asset).balanceOf(parentVault);
-        if (fundingAdapter != address(this)) return type(uint256).max;
+        if (fundingAdapter != address(this)) {
+            (,, address boundTarget, bytes memory boundData) = abi.decode(data, (address, bytes, address, bytes));
+            (bool success, bytes memory returnData) = boundTarget.staticcall(boundData);
+            require(success, BoundCallFailed());
+            return abi.decode(returnData, (uint256));
+        }
         Market memory fundingMarket = abi.decode(fundingData, (Market));
         bytes32 fundingMarketId = IdLib.toId(fundingMarket);
         (uint128 credit, uint128 pendingFee,) =
             IMidnight(midnight).updatePositionView(fundingMarket, fundingMarketId, address(this));
-        // Until the vault allocates the buy, its allocation only covers the net credit held before the buy.
-        if (fundingMarketId == id) credit -= pendingFee;
-        return MathLib.min(credit, IMidnight(midnight).withdrawable(fundingMarketId));
+        uint256 bound = credit;
+        if (fundingMarketId == id) {
+            // The vault's allocation is still the net credit before the buy, but the withdrawal applies to the position after the buy.
+            // Each unit withdrawn after the buy decreases the net credit by at most the largest of (credit - pendingFee) / credit and 1 - newUnitsFeeRatio.
+            uint256 newUnitsFeeRatio =
+                IMidnight(midnight).continuousFee(id) * fundingMarket.maturity.zeroFloorSub(block.timestamp);
+            bound = MathLib.min(credit, uint256(credit - pendingFee).mulDivDown(WAD, WAD - newUnitsFeeRatio));
+        }
+        return MathLib.min(bound, IMidnight(midnight).withdrawable(fundingMarketId));
     }
 }
