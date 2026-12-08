@@ -578,12 +578,15 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
             IVaultV2(parentVault).accrueInterest();
             (inProgressBuyMarketId, inProgressBuyNetCredit, inProgressBuyNetRate) = (bytes32(0), 0, 0);
 
-            (address fundingAdapter, bytes memory fundingData) = abi.decode(data, (address, bytes));
-            if (fundingAdapter == address(this)) {
-                (bytes32[] memory _ids, int256 change) = withdrawToVault(abi.decode(fundingData, (Market)), buyerAssets);
-                IVaultV2(parentVault).deallocate(address(this), abi.encode(_ids, change), buyerAssets);
-            } else if (fundingAdapter != address(0)) {
-                IVaultV2(parentVault).deallocate(fundingAdapter, fundingData, buyerAssets);
+            if (buyerAssets > 0) {
+                (address fundingAdapter, bytes memory fundingData) = abi.decode(data, (address, bytes));
+                if (fundingAdapter == address(this)) {
+                    (bytes32[] memory _ids, int256 change) =
+                        withdrawToVault(abi.decode(fundingData, (Market)), buyerAssets);
+                    IVaultV2(parentVault).deallocate(address(this), abi.encode(_ids, change), buyerAssets);
+                } else if (fundingAdapter != address(0)) {
+                    IVaultV2(parentVault).deallocate(fundingAdapter, fundingData, buyerAssets);
+                }
             }
 
             // Only durations up to the bought market's time to maturity can have their allocation increased.
