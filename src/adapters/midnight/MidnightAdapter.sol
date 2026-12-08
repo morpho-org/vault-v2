@@ -638,7 +638,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         _marketData.netCredit = newNetCredit;
         uint256 shortfall;
         if (_marketData.forceSellable) {
-            // Rounding up the minimum assets, instead of down as in Midnight, protects against splitting sells.
+            // Rounding up the minimum assets, instead of down as Midnight does for taker sales, protects against splitting sells.
             require(sellerAssets >= soldNetCredit.mulDivUp(_marketData.minForceSellPrice, WAD), ForceSellPriceTooLow());
         } else {
             uint256 ttm = market.maturity.zeroFloorSub(block.timestamp);
