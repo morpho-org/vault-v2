@@ -510,7 +510,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /// @dev Between recording the purchase and vault.allocate's transfer, realAssets() includes the purchase but the vault has not paid yet.
     /// @dev Can revert on extremely high rates.
-    /// @dev parentVault.accrueInterest() runs before funding is deallocated. Relative cap checks therefore use firstTotalAssets from before the funding withdrawal, without any gain realized during it.
+    /// @dev parentVault.accrueInterest() runs before the funding adapter is deallocated. Relative cap checks therefore use firstTotalAssets from before this deallocation, without any gain realized during it.
     function onBuy(
         bytes32 id,
         Market memory market,
