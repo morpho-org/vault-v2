@@ -52,8 +52,9 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 ///
 /// ALLOCATOR GUARDRAILS
 /// @dev minNetBuyRate, maxNetSellRate, shortfallAllowance and minForceSellPrice help the curator set guardrails for allocators.
-/// @dev Relaxing these guardrails is timelocked, but these timelocks are not hard guarantees on future interest for depositors.
+/// @dev Relaxing minNetBuyRate, maxNetSellRate or shortfallAllowance is timelocked, but these timelocks are not hard guarantees on future interest for depositors.
 /// @dev These timelocks are not needed for the adapter to be non-custodial.
+/// @dev The curator can change minForceSellPrice immediately in either direction.
 /// @dev Sales in forceSellable markets ignore maxNetSellRate and shortfallAllowance, and are bounded by minForceSellPrice instead.
 ///
 /// CAPS
