@@ -27,14 +27,14 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 ///
 /// ROLES
 /// @dev The adapter must have the allocator role in its parent vault to buy.
-/// @dev The adapter must have the allocator or sentinel role to sell (except through forceDeallocate), to call forceRemove and to self-fund buys.
+/// @dev The adapter must have the allocator or sentinel role to sell (except through forceDeallocate) and to call forceRemove.
 /// @dev This adapter must not be used as the vault's liquidity adapter: allocate only accepts self-reported changes, so deposits would revert.
 /// @dev Sub-ratifiers define which offers are authorized.
 /// @dev The sentinel can only remove sub-ratifiers.
 ///
 /// BUYING
-/// @dev Buy offers must set callbackData to abi.encode(adapter, data) to select where the liquidity will be deallocated, to abi.encode(address(0), "") to pull the liquidity from the vault's idle funds, or to abi.encode(address(this), abi.encode(market)) to withdraw from a Midnight market on the adapter.
-/// @dev For self-funding, data is abi.encode(fundingMarket).
+/// @dev Buy offers must set callbackData to abi.encode(adapter, data) to select where the liquidity will be deallocated, or to abi.encode(address(0), "") to pull the liquidity from the vault's idle funds.
+/// @dev The liquidity cannot be deallocated from this adapter.
 /// @dev Sub-ratifiers can constrain the funding source of maker buys if needed.
 /// @dev Takers can call buyerAssetsBound to cap their take by the assets that the funding source can provide. Only meaningfully bounds if the source is idle assets or the adapter itself.
 ///
@@ -53,7 +53,8 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 ///
 /// ALLOCATOR GUARDRAILS
 /// @dev minNetBuyRate, maxNetSellRate, shortfallAllowance and minForceSellPrice help the curator set guardrails for allocators.
-/// @dev Relaxing these guardrails is timelocked, but these timelocks are not hard guarantees on future interest for depositors.
+/// @dev Relaxing minNetBuyRate, maxNetSellRate or shortfallAllowance is timelocked, but these timelocks are not hard guarantees on future interest for depositors.
+/// @dev Setting minForceSellPrice is curator-only and immediate in either direction.
 /// @dev These timelocks are not needed for the adapter to be non-custodial.
 /// @dev Sales in forceSellable markets ignore maxNetSellRate and shortfallAllowance, and are bounded by minForceSellPrice instead.
 ///
@@ -66,7 +67,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev Durations can be used to cap the amount of credit above specific TTMs.
 /// @dev The caps of a duration are the vault's caps of the id keccak256(abi.encode("this/duration", adapter, duration)).
 /// @dev A position counts toward every duration <= its current remaining time to maturity.
-/// @dev The vault does not store the allocations of duration ids. The adapter stores them instead and enforces the caps as well.
+/// @dev The vault does not store duration allocations. On each buy, the adapter recomputes the affected allocations with durationAllocations and enforces the caps.
 /// @dev The adapter checks these caps against the stored net credit, which is an upper bound of the exposure at each check.
 /// @dev Unlike the vault's ids, duration ids do not require a non-zero allocation on deallocation.
 /// @dev A duration of 0 can effectively always be used, through adapterId, since it means capping all Midnight markets.
@@ -80,7 +81,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// TIMELOCKS
 /// @dev Before adding the adapter to the vault, its timelocks must be properly set and no unsafe actions may be pending.
 /// @dev To preserve the vault's non-custodial guarantees, increaseMaxTtm, setForceSellable and forceRemove must be timelocked long enough for depositors to exit.
-/// @dev The system is the same as the one used in VaultV2. Dev comments in VaultV2.sol on timelocks also apply here.
+/// @dev The timelocks work as in VaultV2, except submit caps data at 68 bytes, so the note about revoking submissions with large padding does not apply.
 ///
 /// TOKEN REQUIREMENTS
 /// @dev The loan token is the parent vault's asset and must satisfy its token requirements. It must also not re-enter the adapter on transfer or transferFrom.
@@ -418,7 +419,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /// @dev Called by anyone through forceDeallocate. The adapter sells credit of the given market to the given taker at face value plus the settlement fee, paid by the sender.
     /// @dev Called by an allocator or sentinel through deallocate: withdraws `assets` from the given market (`abi.encode(market)`) to the vault.
-    /// @dev Called by this adapter from a sell callback or a self-funded buy callback: `data` is already ABI-encoded `(bytes32[] ids, int256 change)`.
+    /// @dev Called by this adapter through the vault from a sell callback or forceRemove: `data` is already ABI-encoded `(bytes32[] ids, int256 change)`.
     /// @dev If the market's enter gate comes from enterGateFactory, the adapter admits the taker in it during the sale.
     /// @dev Returns the market's ids and the change in the adapter's net credit in this market.
     function deallocate(bytes calldata data, uint256 assets, bytes4 selector, address sender)
@@ -468,7 +469,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
             inForceDeallocate = true;
             // Skip onSell since we are already in a deallocate call.
             // Use onBuy to unadmit the buyer before Midnight transfers the loan token.
-            // forge-lint: disable-next-item(reentrancy-no-eth) onBuy only clears transient state during forceDeallocate.
+            // forge-lint: disable-next-item(reentrancy-no-eth) during forceDeallocate, onBuy clears transient state, calls unadmit if the taker was admitted, and refreshes the Midnight allowance.
             IMidnight(midnight).take(offer, hex"", assets, taker, address(0), address(this), hex"");
 
             uint128 newNetCredit = currentNetCredit(marketId);
@@ -579,10 +580,8 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
             (inProgressBuyMarketId, inProgressBuyNetCredit, inProgressBuyNetRate) = (bytes32(0), 0, 0);
 
             (address fundingAdapter, bytes memory fundingData) = abi.decode(data, (address, bytes));
-            if (fundingAdapter == address(this)) {
-                (bytes32[] memory _ids, int256 change) = withdrawToVault(abi.decode(fundingData, (Market)), buyerAssets);
-                IVaultV2(parentVault).deallocate(address(this), abi.encode(_ids, change), buyerAssets);
-            } else if (fundingAdapter != address(0)) {
+            require(fundingAdapter != address(this), SelfFundedBuy());
+            if (fundingAdapter != address(0)) {
                 IVaultV2(parentVault).deallocate(fundingAdapter, fundingData, buyerAssets);
             }
 

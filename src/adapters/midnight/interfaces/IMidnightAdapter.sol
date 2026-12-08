@@ -85,6 +85,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IBuyerA
     error UnauthorizedBuy();
     error BuyPostMaturity();
     error BuyTtmTooHigh();
+    error SelfFundedBuy();
     error IncorrectCallbackAddress();
     error IncorrectEnterGate();
     error IncorrectMaker();
