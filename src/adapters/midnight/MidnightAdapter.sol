@@ -135,7 +135,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     /// @dev Net credit last reported to the vault's caps.
     mapping(bytes32 marketId => MarketData) public marketData;
 
-    /// @dev Starts at zero. Admission limit, not a bound on marketIds.length after a decrease. Fillable with dust takes.
+    /// @dev Starts at zero. Only limits entering new markets, so marketIds.length can exceed it after a decrease. Fillable with dust takes.
     uint256 public maxMarkets;
     uint128 public maxTtm;
     /// @dev Minimum net rate implied by a maker or taker buy, relative to the paid assets.
