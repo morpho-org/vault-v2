@@ -2021,11 +2021,11 @@ contract MidnightAdapterTest is Test {
         assertFalse(adapter.isSubRatifier(address(priceRatifier)), "removed by sentinel");
     }
 
-    function testRatifySubRatifierFailed(uint256 seed, address subRatifier) public {
+    function testRatifyNotSubRatifier(uint256 seed, address subRatifier) public {
         vm.setSeed(seed);
         vm.assume(!adapter.isSubRatifier(subRatifier));
         Offer memory offer = _ratificationSetup();
-        vm.expectRevert(IMidnightAdapterBase.SubRatifierFailed.selector);
+        vm.expectRevert(IMidnightAdapterBase.NotSubRatifier.selector);
         adapter.isRatified(offer, abi.encode(subRatifier, bytes("")), taker);
     }
 
@@ -2065,7 +2065,7 @@ contract MidnightAdapterTest is Test {
         vm.prank(signerAllocator);
         adapter.setIsSubRatifier(address(priceRatifier), false);
         vm.prank(taker);
-        vm.expectRevert(IMidnightAdapterBase.SubRatifierFailed.selector);
+        vm.expectRevert(IMidnightAdapterBase.NotSubRatifier.selector);
         midnight.take(offer, data, offer.maxUnits, taker, taker, address(0), "");
 
         addSubRatifier(adapter, address(priceRatifier));
