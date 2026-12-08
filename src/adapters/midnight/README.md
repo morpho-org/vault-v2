@@ -69,10 +69,10 @@ An active market is a market where the adapter stores non-zero net credit.
 The adapter tracks at most 250 active markets.
 
 `realAssets` returns the total amortized net credit across active markets.
-For each market, the adapter amortizes net credit using `netRate`, a simple interest rate, over the time left before maturity (`ttm`):
+For each market, the adapter amortizes net credit using `netRate`, a simple interest rate (WAD-scaled, per second), over the time left before maturity (`ttm`, in seconds):
 
 ```
-assets = floor(netCredit / (1 + netRate * ttm))
+assets = floor(netCredit * WAD / (WAD + netRate * ttm))
 ```
 
 Unearned interest is the difference between net credit and amortized net credit.
