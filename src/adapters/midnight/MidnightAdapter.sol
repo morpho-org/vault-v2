@@ -340,6 +340,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /* ALLOCATOR FUNCTIONS */
 
+    /// @dev Sets the consumed amount of an offer group of the adapter on Midnight. Midnight only accepts increases, so this cannot be undone.
     function setConsumed(bytes32 group, uint128 amount) external {
         require(isAllocator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
         IMidnight(midnight).setConsumed(group, amount, address(this));
