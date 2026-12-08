@@ -504,7 +504,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         require(offer.buy || offer.receiverIfMakerIsSeller == address(this), IncorrectReceiver());
 
         (address subRatifier, bytes memory subRatifierData) = abi.decode(ratifierData, (address, bytes));
-        require(isSubRatifier[subRatifier], NotSubRatifier());
+        require(isSubRatifier[subRatifier], SubRatifierNotSet());
         return IRatifier(subRatifier).isRatified(offer, subRatifierData, taker);
     }
 
