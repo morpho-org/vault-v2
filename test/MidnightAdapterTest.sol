@@ -7349,4 +7349,41 @@ contract MidnightAdapterTest is Test {
         // Zero-asset buy skips the funding branch, so fundingAdapter.deallocate is not called again.
         assertEq(fundingAdapter.recordedDeallocateAssets(), 1e18);
     }
+
+    /// forge-config: default.isolate = true
+    function testDustBuySkipsExternalFundingAdapterDeallocate() public {
+        setUpRealVault();
+        storedOffer.maker = address(adapter);
+        storedOffer.ratifier = address(adapter);
+
+        AdapterMock fundingAdapter = new AdapterMock(address(realVault));
+        submitAndCall(realVault, abi.encodeCall(IVaultV2.addAdapter, (address(fundingAdapter))));
+        submitAndCall(realVault, abi.encodeCall(IVaultV2.increaseAbsoluteCap, (bytes("id-0"), type(uint128).max)));
+        submitAndCall(realVault, abi.encodeCall(IVaultV2.increaseRelativeCap, (bytes("id-0"), 1e18)));
+        submitAndCall(realVault, abi.encodeCall(IVaultV2.increaseAbsoluteCap, (bytes("id-1"), type(uint128).max)));
+        submitAndCall(realVault, abi.encodeCall(IVaultV2.increaseRelativeCap, (bytes("id-1"), 1e18)));
+        vm.prank(signerAllocator);
+        realVault.allocate(address(fundingAdapter), "", 2e18);
+
+        bytes memory fundingData = hex"beef";
+        Offer memory offer = makeBuyOffer(6 days, 1e18, MAX_TICK / 2);
+        offer.group = bytes32("external-funded-dust");
+        offer.callbackData = abi.encode(address(fundingAdapter), fundingData);
+        bytes32 marketId = _marketId(offer.market);
+        midnight.supplyCollateral(offer.market, 0, offer.maxUnits, taker);
+        bytes memory data = ratify([offer], signerAllocator);
+        vm.prank(taker);
+        (uint256 firstBuyerAssets,) = midnight.take(offer, data, offer.maxUnits - 1, taker, taker, address(0), "");
+        assertGt(firstBuyerAssets, 0);
+        assertEq(fundingAdapter.recordedDeallocateAssets(), firstBuyerAssets);
+        uint128 netCredit = adapter.marketData(marketId).netCredit;
+
+        vm.prank(taker);
+        (uint256 buyerAssets,) = midnight.take(offer, data, 1, taker, taker, address(0), "");
+        assertEq(buyerAssets, 0);
+        assertEq(adapter.marketData(marketId).netCredit, netCredit + 1);
+
+        // Zero-asset dust buy skips the funding branch, so fundingAdapter.deallocate is not called again.
+        assertEq(fundingAdapter.recordedDeallocateAssets(), firstBuyerAssets);
+    }
 }
