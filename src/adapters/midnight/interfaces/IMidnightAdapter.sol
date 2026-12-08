@@ -93,9 +93,9 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     error IncorrectReceiver();
     error InvalidLength();
     error InvalidMaxMarkets();
-    error MaxMarketsTooHigh();
-    error MaxMarketsTooLow();
     error LoanAssetMismatch();
+    error MaxMarketsNotDecreasing();
+    error MaxMarketsNotIncreasing();
     error MaxTtmTooHigh();
     error MaxTtmTooLow();
     error MaxNetSellRateTooLow();

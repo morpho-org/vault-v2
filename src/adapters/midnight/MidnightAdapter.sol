@@ -259,7 +259,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     function increaseMaxMarkets(uint256 newMaxMarkets) external {
         timelocked();
-        require(newMaxMarkets >= maxMarkets, MaxMarketsTooLow());
+        require(newMaxMarkets >= maxMarkets, MaxMarketsNotIncreasing());
         require(newMaxMarkets <= MAX_MARKETS_LIMIT, InvalidMaxMarkets());
         maxMarkets = newMaxMarkets;
         emit IncreaseMaxMarkets(newMaxMarkets);
@@ -267,7 +267,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     function decreaseMaxMarkets(uint256 newMaxMarkets) external {
         require(isCurator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
-        require(newMaxMarkets <= maxMarkets, MaxMarketsTooHigh());
+        require(newMaxMarkets <= maxMarkets, MaxMarketsNotDecreasing());
         maxMarkets = newMaxMarkets;
         emit DecreaseMaxMarkets(msg.sender, newMaxMarkets);
     }

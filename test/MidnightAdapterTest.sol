@@ -2141,11 +2141,11 @@ contract MidnightAdapterTest is Test {
         adapter.increaseMaxMarkets(250);
     }
 
-    function testIncreaseMaxMarketsTooLow(uint256 newMaxMarkets) public {
+    function testIncreaseMaxMarketsNotIncreasing(uint256 newMaxMarkets) public {
         newMaxMarkets = bound(newMaxMarkets, 0, 249);
         vm.prank(curator);
         adapter.submit(abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (newMaxMarkets)));
-        vm.expectRevert(IMidnightAdapterBase.MaxMarketsTooLow.selector);
+        vm.expectRevert(IMidnightAdapterBase.MaxMarketsNotIncreasing.selector);
         adapter.increaseMaxMarkets(newMaxMarkets);
         assertEq(adapter.maxMarkets(), 250, "unchanged cap");
     }
@@ -2181,12 +2181,12 @@ contract MidnightAdapterTest is Test {
         assertEq(adapter.maxMarkets(), newMaxMarkets, "maxMarkets");
     }
 
-    function testDecreaseMaxMarketsTooHigh() public {
+    function testDecreaseMaxMarketsNotDecreasing() public {
         vm.startPrank(curator);
         adapter.decreaseMaxMarkets(1);
-        vm.expectRevert(IMidnightAdapterBase.MaxMarketsTooHigh.selector);
+        vm.expectRevert(IMidnightAdapterBase.MaxMarketsNotDecreasing.selector);
         adapter.decreaseMaxMarkets(2);
-        vm.expectRevert(IMidnightAdapterBase.MaxMarketsTooHigh.selector);
+        vm.expectRevert(IMidnightAdapterBase.MaxMarketsNotDecreasing.selector);
         adapter.decreaseMaxMarkets(251);
         vm.stopPrank();
         assertEq(adapter.maxMarkets(), 1, "unchanged cap");
