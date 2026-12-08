@@ -517,10 +517,14 @@ abstract contract MidnightAdapterRatifiersV1Test is Test {
         vm.assume(fakeMaker != maker && fakeMaker != adapterFactory);
         vm.mockCall(adapterFactory, abi.encodeCall(IMidnightAdapterFactory.isCreated, (fakeMaker)), abi.encode(false));
         vm.mockCall(fakeMaker, abi.encodeCall(IMidnightAdapterBase.parentVault, ()), abi.encode(address(vault)));
-        Signature memory sig = signature(bytes32(0), true, 0, block.timestamp, allocatorKey);
+        bytes32 typeHash =
+            isRate() ? HashLib.rateRatifierV1OfferTreeTypeHash(0) : HashLib.priceRatifierV1OfferTreeTypeHash(0);
+        bytes32 structHash = keccak256(abi.encode(typeHash, fakeMaker, bytes32(0), true, uint128(0), block.timestamp));
+        bytes32 domain = keccak256(abi.encode(EIP712_DOMAIN_TYPEHASH, block.chainid, address(ratifier)));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(allocatorKey, keccak256(bytes.concat("\x19\x01", domain, structHash)));
         vm.prank(allocator);
         vm.expectRevert(IMidnightAdapterPriceRatifierV1.Unauthorized.selector);
-        ratifier.setIsRootRatifiedWithSig(fakeMaker, bytes32(0), 0, true, 0, block.timestamp, sig.v, sig.r, sig.s);
+        ratifier.setIsRootRatifiedWithSig(fakeMaker, bytes32(0), 0, true, 0, block.timestamp, v, r, s);
     }
 }
 

@@ -25,6 +25,7 @@ import {IMidnightAdapterFactory} from "../interfaces/IMidnightAdapterFactory.sol
 contract MidnightAdapterRateRatifierV1 is IMidnightAdapterRateRatifierV1 {
     using UtilsLib for uint256;
 
+    /// @dev Roots can only be ratified for makers created by this factory.
     address public immutable adapterFactory;
 
     mapping(address maker => mapping(bytes32 root => Ratification)) public ratification;

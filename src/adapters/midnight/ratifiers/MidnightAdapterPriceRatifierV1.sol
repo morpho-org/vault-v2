@@ -21,6 +21,7 @@ import {IMidnightAdapterFactory} from "../interfaces/IMidnightAdapterFactory.sol
 /// @dev Allocators and sentinels can authorize other addresses through the adapter's Midnight instance to act on their behalf.
 /// @dev Approved roots remain ratified after an allocator is removed, until explicitly unratified.
 contract MidnightAdapterPriceRatifierV1 is IMidnightAdapterPriceRatifierV1 {
+    /// @dev Roots can only be ratified for makers created by this factory.
     address public immutable adapterFactory;
 
     mapping(address maker => mapping(bytes32 root => Ratification)) public ratification;
