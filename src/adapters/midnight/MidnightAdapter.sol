@@ -638,7 +638,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         uint256 soldNetCredit = units - pendingFeeDecrease;
         uint256 oldNetCredit = _marketData.netCredit;
         _marketData.netCredit = newNetCredit;
-        uint256 shortfall;
+        uint256 absorbedShortfall;
         if (_marketData.forceSellable) {
             require(sellerAssets >= soldNetCredit.mulDivUp(_marketData.minForceSellPrice, WAD), ForceSellPriceTooLow());
         } else {
@@ -646,10 +646,10 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
             require(sellerAssets >= soldNetCredit.mulDivUp(WAD, WAD + maxNetSellRate * ttm), NetSellRateTooHigh());
             uint256 soldAmortizedValue = (newNetCredit + soldNetCredit).mulDivDown(WAD, WAD + _marketData.netRate * ttm)
                 - uint256(newNetCredit).mulDivDown(WAD, WAD + _marketData.netRate * ttm);
-            shortfall = soldAmortizedValue.zeroFloorSub(sellerAssets);
-            if (shortfall > 0) {
-                require(shortfall <= shortfallAllowance, ShortfallAllowanceExceeded());
-                shortfallAllowance -= shortfall.toUint128();
+            absorbedShortfall = soldAmortizedValue.zeroFloorSub(sellerAssets);
+            if (absorbedShortfall > 0) {
+                require(absorbedShortfall <= shortfallAllowance, ShortfallAllowanceExceeded());
+                shortfallAllowance -= absorbedShortfall.toUint128();
                 uint256 length = marketIds.length;
                 uint256[] memory netCredits = new uint256[](length);
                 uint256[] memory amortizedValues = new uint256[](length);
@@ -668,14 +668,14 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                     amortizedValues[i] = amortizedValue;
                     totalInterest += netCredit - amortizedValue;
                 }
-                require(shortfall <= totalInterest, ShortfallTooHigh());
+                require(absorbedShortfall <= totalInterest, ShortfallTooHigh());
                 uint256 realizedShortfall;
                 for (uint256 i; i < length; i++) {
                     uint256 netCredit = netCredits[i];
                     uint256 amortizedValue = amortizedValues[i];
                     if (netCredit == amortizedValue) continue;
                     uint256 targetAmortizedValue =
-                        amortizedValue + shortfall.mulDivUp(netCredit - amortizedValue, totalInterest);
+                        amortizedValue + absorbedShortfall.mulDivUp(netCredit - amortizedValue, totalInterest);
                     bytes32 otherMarketId = marketIdAt(i);
                     MarketData storage otherMarketData = marketData[otherMarketId];
                     uint256 otherTtm = otherMarketData.maturity.zeroFloorSub(block.timestamp);
@@ -686,13 +686,13 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                     realizedShortfall += netCredit.mulDivDown(WAD, WAD + newRate * otherTtm) - amortizedValue;
                     // Stop once the shortfall is realized, leaving the rates of the remaining markets unchanged.
                     // The market where the loop stops still takes its full proportional share, so it can absorb more than the remaining shortfall.
-                    if (realizedShortfall >= shortfall) break;
+                    if (realizedShortfall >= absorbedShortfall) break;
                 }
             }
         }
 
         if (newNetCredit == 0 && oldNetCredit > 0) removeMarket(id);
-        emit Sell(id, sellerAssets, soldNetCredit, newNetCredit, shortfall, shortfallAllowance);
+        emit Sell(id, sellerAssets, soldNetCredit, newNetCredit, absorbedShortfall, shortfallAllowance);
         // forge-lint: disable-next-item(unsafe-typecast) both net credit values fit in uint128.
         IVaultV2(parentVault)
             .deallocate(
