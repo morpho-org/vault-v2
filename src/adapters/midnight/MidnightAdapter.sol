@@ -25,7 +25,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev Losses are immediately accounted in realAssets() minus a discount applied to the remaining interest to be earned, in proportion to the relative sizes of the loss and the adapter's position in the market hit by the loss.
 /// @dev Markets with a zero loss factor use stored net credit; otherwise realAssets reads it from Midnight.
 /// @dev Withdrawals and forceDeallocate leave netRate unchanged, so the order of a buy and a withdrawal in the same market changes when interest is recognized.
-/// @dev All profits the adapter realizes above the amortized value of a position work as donations to the vault (see VaultV2.sol).
+/// @dev All profits the adapter realizes above the amortized value of a position (e.g., through selling or force deallocating) work as donations to the vault (see VaultV2.sol).
 ///
 /// ROLES
 /// @dev The adapter must have the allocator role in its parent vault to buy.
