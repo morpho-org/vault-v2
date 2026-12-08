@@ -166,7 +166,9 @@ contract MidnightAdapterGasTest is BaseTest {
         setterRatifier = ISetterRatifier(deployCode("SetterRatifier.sol:SetterRatifier", abi.encode(address(midnight))));
 
         _submitAndSet(address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (90 days)));
-        _submitAndSet(address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (250)));
+        _submitAndSet(
+            address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (adapter.MAX_MARKETS_LIMIT()))
+        );
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.addAdapter, (address(adapter))));
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.setIsAllocator, (address(adapter), true)));
         _submitAndSet(

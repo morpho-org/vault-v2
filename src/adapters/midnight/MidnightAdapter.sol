@@ -94,7 +94,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /* CONSTANTS */
 
-    uint256 public constant MAX_MARKETS_LIMIT = 250;
+    uint256 public constant MAX_MARKETS_LIMIT = 256;
     uint256 public constant MAX_DURATIONS = 8;
 
     /* IMMUTABLES */
@@ -567,7 +567,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                 if (oldNetCredit == 0) {
                     require(marketIds.length < maxMarkets, TooManyMarkets());
                     _marketData.maturity = market.maturity.toUint40();
-                    // forge-lint: disable-next-item(unsafe-typecast) marketIds.length < maxMarkets <= MAX_MARKETS_LIMIT.
+                    // forge-lint: disable-next-item(unsafe-typecast) marketIds.length < maxMarkets <= MAX_MARKETS_LIMIT == 256.
                     _marketData.index = uint8(marketIds.length);
                     marketIds.push(id);
                 }
