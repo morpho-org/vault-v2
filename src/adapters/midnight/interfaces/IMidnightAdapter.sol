@@ -13,13 +13,13 @@ struct MarketData {
     uint64 netRate;
     uint40 maturity;
     uint8 index;
-    /// @dev Allows selling with arbitrary loss on the market, down to minForceSellPrice, also after maturity.
+    /// @dev Allows selling with arbitrary loss on the market, down to minNetForceSellPrice, also after maturity.
     /// @dev When activated, netRate isn't reduced on losses due to selling this market.
     /// @dev When activated, buying is prevented.
     bool forceSellable;
     bool forceRemoved;
     /// @dev Minimum price of a maker or taker sale while forceSellable, per unit of sold net credit (WAD = face value).
-    uint256 minForceSellPrice;
+    uint256 minNetForceSellPrice;
 }
 
 /// @dev This interface is used for factorizing IMidnightAdapterStaticTyping and IMidnightAdapter.
@@ -46,7 +46,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     event DecreaseShortfallAllowance(uint256 newShortfallAllowance);
     event IncreaseMaxNetSellRate(uint256 newMaxNetSellRate);
     event DecreaseMaxNetSellRate(uint256 newMaxNetSellRate);
-    event SetMinForceSellPrice(bytes32 indexed marketId, uint256 newMinForceSellPrice);
+    event SetMinNetForceSellPrice(bytes32 indexed marketId, uint256 newMinNetForceSellPrice);
     event EnableForceSellable(bytes32 indexed marketId);
     event DisableForceSellable(address indexed sender, bytes32 indexed marketId);
     event SetConsumed(address indexed sender, bytes32 indexed group, uint256 amount);
@@ -108,7 +108,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     error ShortfallTooHigh();
     error SelfAllocationOnly();
     error SellInProgress();
-    error ForceSellPriceTooLow();
+    error ForceSellNetPriceTooLow();
     error NetSellRateTooHigh();
     error SubRatifierNotSet();
     error TakerHasNoShares();
@@ -157,7 +157,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     function increaseMaxNetSellRate(uint256 newMaxNetSellRate) external;
     function decreaseMaxNetSellRate(uint256 newMaxNetSellRate) external;
     /// @dev Curator-only and immediate in either direction.
-    function setMinForceSellPrice(bytes32 marketId, uint256 newMinForceSellPrice) external;
+    function setMinNetForceSellPrice(bytes32 marketId, uint256 newMinNetForceSellPrice) external;
     function enableForceSellable(bytes32 marketId) external;
     function disableForceSellable(bytes32 marketId) external;
     function isSubRatifier(address subRatifier) external view returns (bool);
@@ -189,7 +189,7 @@ interface IMidnightAdapterStaticTyping is IMidnightAdapterBase {
             uint8 index,
             bool forceSellable,
             bool forceRemoved,
-            uint256 minForceSellPrice
+            uint256 minNetForceSellPrice
         );
 }
 

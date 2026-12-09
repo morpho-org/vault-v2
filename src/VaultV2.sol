@@ -52,6 +52,7 @@ import {IReceiveSharesGate, ISendSharesGate, IReceiveAssetsGate, ISendAssetsGate
 /// @dev Also used to accrue interest only once per transaction (see the "share price" section).
 /// @dev Relative caps can still be manipulated by allocators (with short-term deposits), but it requires capital.
 /// @dev The behavior of firstTotalAssets is different when the vault has totalAssets=0, but it does not matter internally because in this case there are no investments to cap.
+/// @dev Actions that add liquidity while creating a loss such as liquidations or sales at a loss can let depositors exit at the share price of the first accrual even though the vault has incurred some losses since.
 ///
 /// ADAPTERS
 /// @dev Loose specification of adapters:
@@ -65,7 +66,7 @@ import {IReceiveSharesGate, ISendSharesGate, IReceiveAssetsGate, ISendAssetsGate
 /// - After an update, the sum of the changes returned after interactions with a given market must be exactly the current estimated position.
 /// @dev Ids being reused are useful to cap multiple investments that have a common property.
 /// @dev Allocating is prevented if one of the ids' absolute cap is zero and deallocating is prevented if the id's allocation is zero. This prevents interactions with zero assets with unknown markets. For markets that share all their ids, it will be impossible to "disable" them (preventing any interaction) without disabling the others using the same ids.
-/// @dev On allocate or deallocate, the adapters might lose some assets (total realAssets decreases), for instance due to roundings or entry/exit fees. This loss should stay negligible compared to gas. Adapters might not statically ensure this, but the curators should not interact with markets that can create big entry/exit losses.
+/// @dev On allocate or deallocate, the adapters might lose some assets (total realAssets decreases), for instance due to roundings or entry/exit fees. This loss should stay negligible compared to gas unless behind a timelock. Adapters might not statically ensure this, but the curators should not interact with markets that can create big entry/exit losses.
 /// @dev Except particular scenarios, adapters should be removed only if they have no assets. In order to ensure no allocator can allocate some assets in an adapter being removed, there should be an id exclusive to the adapter with its cap set to zero.
 ///
 /// ADAPTER REGISTRY
@@ -107,6 +108,7 @@ import {IReceiveSharesGate, ISendSharesGate, IReceiveAssetsGate, ISendAssetsGate
 /// ).
 /// @dev Nothing is checked on the timelocked data, so it could be not executable (function does not exist, argument encoding is wrong, function' conditions are not met, etc.), or clashing (e.g. increaseTimelock and decreaseTimelock for the same selector).
 /// @dev Due to calldata costs, submissions with large padding that need to be revoked may require deploying a dedicated revoker contract with the sentinel role.
+/// @dev Reactive depositors might be able to exit before a share price reduction triggered by a timelocked action.
 ///
 /// ABDICATION
 /// @dev When a timelocked function is abdicated, it can't be called anymore.
@@ -146,6 +148,7 @@ import {IReceiveSharesGate, ISendSharesGate, IReceiveAssetsGate, ISendAssetsGate
 /// @dev NatSpec comments are included only when they bring clarity.
 /// @dev The contract uses transient storage.
 /// @dev View calls made by this contract should not rely on the executableAt values.
+/// @dev Calls to deallocate may come from anyone through adapters that also have the allocator or sentinel role.
 /// @dev At creation, all settings are set to their default values. Notably, timelocks are zero which is useful to set up the vault quickly. Also, there are no gates so anybody can interact with the vault. To prevent that, the gates configuration can be batched with the vault creation.
 contract VaultV2 is IVaultV2 {
     using MathLib for uint256;

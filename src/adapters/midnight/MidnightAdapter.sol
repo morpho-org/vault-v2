@@ -24,6 +24,9 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev Tokens with an expensive smallest unit (e.g. WBTC, cbBTC, 2-decimal stablecoins) are not supported: rounding and 0-asset buys can accrue significant interest too early.
 /// @dev Losses are immediately accounted in realAssets() minus a discount applied to the remaining interest to be earned, in proportion to the relative sizes of the loss and the adapter's position in the market hit by the loss.
 /// @dev Markets with a zero loss factor use stored net credit; otherwise realAssets reads it from Midnight.
+/// @dev realAssets may revert while the adapter is selling.
+/// @dev The adapter's netRate values might depend on the order of operations because buys/sells' impact on netRate depends on the net credit.
+/// @dev All profits the adapter realizes above the amortized value of a position (e.g., through withdrawing, selling, or force deallocating) work as donations to the vault (see VaultV2.sol).
 ///
 /// ROLES
 /// @dev The adapter must have the allocator role in its parent vault to buy.
@@ -52,11 +55,11 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev The taker must have authorized the adapter on Midnight, since the adapter takes its own sell offer on behalf of the taker.
 ///
 /// ALLOCATOR GUARDRAILS
-/// @dev minNetBuyRate, maxNetSellRate, shortfallAllowance and minForceSellPrice help the curator set guardrails for allocators.
+/// @dev minNetBuyRate, maxNetSellRate, shortfallAllowance and minNetForceSellPrice help the curator set guardrails for allocators.
 /// @dev Relaxing minNetBuyRate, maxNetSellRate or shortfallAllowance is timelocked, but these timelocks are not hard guarantees on future interest for depositors.
-/// @dev Setting minForceSellPrice is curator-only and immediate in either direction.
+/// @dev Setting minNetForceSellPrice is curator-only and immediate in either direction.
 /// @dev These timelocks are not needed for the adapter to be non-custodial.
-/// @dev Sales in forceSellable markets ignore maxNetSellRate and shortfallAllowance, and are bounded by minForceSellPrice instead.
+/// @dev Sales in forceSellable markets ignore maxNetSellRate and shortfallAllowance, and are bounded by minNetForceSellPrice instead.
 ///
 /// CAPS
 /// @dev Midnight positions fill caps with their stored net credit, not their discounted book value.
@@ -76,8 +79,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// ENTER GATE
 /// @dev When configured with an enter gate factory, the adapter can temporarily allow buyers to increase their credit in its registered gates by calling `admit`, and it clears that admission from its own buyer callback, before Midnight transfers the loan token.
 /// @dev With enterGateFactory set, the adapter can only enter gated markets whose gate was created by enterGateFactory, has admission enabled and lists the adapter's factory in admitterFactory.
-/// @dev Gates created by enterGateFactory must not reenter the adapter, directly or indirectly, on `admit` or `unadmit`.
-/// @dev If enterGateFactory is not IKRCompatibleEnterGateFactory, the adapter may enter gated markets that do not allow in-kind redemptions. In particular, with enterGateFactory = address(0), the adapter does not restrict which enter gates it accepts.
+/// @dev enterGateFactory must either be address(0), in which case the adapter accepts all enter gates, or IKRCompatibleEnterGateFactory, in which case the adapter may only enter gated markets that allow in-kind redemptions.
 ///
 /// TIMELOCKS
 /// @dev Before adding the adapter to the vault, its timelocks must be properly set and no unsafe actions may be pending.
@@ -87,9 +89,6 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// TOKEN REQUIREMENTS
 /// @dev The loan token must satisfy the token requirements of VaultV2 and of Midnight. It must also not re-enter the adapter or the vault on transfer, transferFrom, or approve.
 /// @dev Unusable with tokens that revert on such a sequence: approve(..., 0); approve(..., type(uint256).max).
-///
-/// MISC
-/// @dev MidnightAdapters of the same vault, directly or through nested vaults, might not be able to trade with each other, as the buyer's onBuy accrues interest on the vault mid-sale.
 contract MidnightAdapter is IMidnightAdapterStaticTyping {
     using MathLib for uint256;
     using MathLib for uint40;
@@ -144,11 +143,11 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     uint128 public minNetBuyRate;
     /// @dev Maximum rate implied by a maker or taker sale, relative to the received assets (WAD-scaled, per second).
     /// @dev Sale proceeds are measured after settlement fees, so taker sales at price 1 can fail this check.
-    /// @dev Superseded by minForceSellPrice for forceSellable markets.
+    /// @dev Superseded by minNetForceSellPrice for forceSellable markets.
     uint128 public maxNetSellRate;
     /// @dev Total shortfall that sales can still incur. Each sale with a shortfall consumes it.
     /// @dev Rounding target amortized values up and rates down can reduce interest by slightly more than the shortfall consumed.
-    /// @dev Superseded by minForceSellPrice for forceSellable markets.
+    /// @dev Superseded by minNetForceSellPrice for forceSellable markets.
     uint128 public shortfallAllowance;
 
     /* CONSTRUCTOR */
@@ -274,7 +273,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     }
 
     /// @dev When submitting enableForceSellable, it's recommended to put the cap of at least one of the market's ids (e.g. the caps of the id of a broken collateral) to zero, to avoid buys in the market before it becomes force sellable or after disableForceSellable.
-    /// @dev It is also recommended to set minForceSellPrice before enableForceSellable becomes executable: anyone can then execute it, and minForceSellPrice is 0 until set.
+    /// @dev It is also recommended to set minNetForceSellPrice before enableForceSellable becomes executable: anyone can then execute it, and minNetForceSellPrice is 0 until set.
     function enableForceSellable(bytes32 marketId) external {
         timelocked();
         marketData[marketId].forceSellable = true;
@@ -315,7 +314,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         emit IncreaseShortfallAllowance(newShortfallAllowance);
     }
 
-    /// @dev Floors at zero so that a sale consuming allowance cannot cause a pending decrease to revert.
+    /// @dev Floors at zero so that a sale consuming allowance cannot cause a decrease to revert.
     function decreaseShortfallAllowance(uint256 allowanceDecrease) external {
         require(isCurator(msg.sender), NotAuthorized());
         uint128 newShortfallAllowance = uint256(shortfallAllowance).zeroFloorSub(allowanceDecrease).toUint128();
@@ -337,10 +336,10 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         emit DecreaseMaxNetSellRate(newMaxNetSellRate);
     }
 
-    function setMinForceSellPrice(bytes32 marketId, uint256 newMinForceSellPrice) external {
+    function setMinNetForceSellPrice(bytes32 marketId, uint256 newMinNetForceSellPrice) external {
         require(isCurator(msg.sender), NotAuthorized());
-        marketData[marketId].minForceSellPrice = newMinForceSellPrice;
-        emit SetMinForceSellPrice(marketId, newMinForceSellPrice);
+        marketData[marketId].minNetForceSellPrice = newMinNetForceSellPrice;
+        emit SetMinNetForceSellPrice(marketId, newMinNetForceSellPrice);
     }
 
     /* ALLOCATOR FUNCTIONS */
@@ -646,7 +645,9 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         _marketData.netCredit = newNetCredit;
         uint256 absorbedShortfall;
         if (_marketData.forceSellable) {
-            require(sellerAssets >= soldNetCredit.mulDivUp(_marketData.minForceSellPrice, WAD), ForceSellPriceTooLow());
+            require(
+                sellerAssets >= soldNetCredit.mulDivUp(_marketData.minNetForceSellPrice, WAD), ForceSellNetPriceTooLow()
+            );
         } else {
             uint256 ttm = market.maturity.zeroFloorSub(block.timestamp);
             require(sellerAssets >= soldNetCredit.mulDivUp(WAD, WAD + maxNetSellRate * ttm), NetSellRateTooHigh());
@@ -795,7 +796,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     }
 
     /// @dev Returns the ids that the vault caps for the market: the adapter, the family (collateral params, RCF threshold, liquidator gate and enter gate), and each collateral token.
-    /// @dev The ids ignore maturity, so markets differing only by maturity share caps.
+    /// @dev The family id ignores maturity and market.midnight, so markets differing only by maturity or Midnight instance can share caps.
     /// @dev Regardless of id caps, adapters that use IKRCompatibleEnterGateFactory as enterGateFactory will only enter ungated markets or markets with gates that allow in-kind redemptions.
     function ids(Market memory market) public view returns (bytes32[] memory) {
         bytes32[] memory idsArray = new bytes32[](2 + market.collateralParams.length);
