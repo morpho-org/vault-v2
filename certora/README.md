@@ -61,7 +61,7 @@ Adapters report stable ids and keep the vault's allocation accounting aligned wi
   It follows that a market with a non-zero stored net credit is listed.
   It also checks that the stored net credit of a market increases only in `onBuy`, and not when `onBuy` is called back from `forceDeallocate`.
   It assumes that the loan token and the enter gate's `admit` and `unadmit` do not reenter the adapter.
-- [`RatesMidnightAdapter.spec`](specs/RatesMidnightAdapter.spec) checks the Midnight adapter's guardrails: buys respect `maxTtm` and `minNetBuyRate` and are rejected in forceSellable markets, and sales respect `maxNetSellRate` and `shortfallAllowance`, or `minForceSellPrice` in forceSellable markets.
+- [`RatesMidnightAdapter.spec`](specs/RatesMidnightAdapter.spec) checks the Midnight adapter's guardrails: buys respect `maxTtm` and `minNetBuyRate` and are rejected in forceSellable markets, and sales respect `maxNetSellRate` and `shortfallAllowance`, or `minForceSellNetPrice` in forceSellable markets.
 - [`ForceRemoveMidnightAdapter.spec`](specs/ForceRemoveMidnightAdapter.spec) checks the Midnight adapter's force removal: a force removed market has a zero stored net credit, and buys, sales, withdrawals and force deallocations of this market revert.
   It assumes that external calls do not reenter the adapter, which in particular requires the enter gate's `admit` and `unadmit` not to reenter it during force deallocations.
 
