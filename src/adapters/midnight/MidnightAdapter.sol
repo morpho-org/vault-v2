@@ -30,7 +30,8 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev The adapter must have the allocator or sentinel role to sell (except through forceDeallocate), to call forceRemove and to self-fund buys.
 /// @dev This adapter must not be used as the vault's liquidity adapter: allocate only accepts self-reported changes, so deposits would revert.
 /// @dev Sub-ratifiers define which offers are authorized.
-/// @dev The sentinel can remove sub-ratifiers, not add them.
+/// @dev A sentinel can revoke pending adapter changes, decrease maxTtm and maxMarkets, and unset forceSellable.
+/// @dev A sentinel can increase an offer group's consumed amount (including canceling the group), remove but not add sub-ratifiers, and withdraw assets from a market to the vault through deallocate.
 ///
 /// BUYING
 /// @dev Buy offers must set callbackData to abi.encode(adapter, data) to select where the liquidity will be deallocated, to abi.encode(address(0), "") to pull the liquidity from the vault's idle funds, or to abi.encode(address(this), abi.encode(market)) to withdraw from a Midnight market on the adapter.
