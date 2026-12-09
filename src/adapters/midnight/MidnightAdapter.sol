@@ -24,7 +24,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev Tokens with an expensive smallest unit (e.g. WBTC, cbBTC, 2-decimal stablecoins) are not supported: rounding and 0-asset buys can accrue significant interest too early.
 /// @dev Losses are immediately accounted in realAssets() minus a discount applied to the remaining interest to be earned, in proportion to the relative sizes of the loss and the adapter's position in the market hit by the loss.
 /// @dev Markets with a zero loss factor use stored net credit; otherwise realAssets reads it from Midnight.
-/// @dev Operations such as withdrawals, forceDeallocate, and sales without absorbed shortfall decrease net credit while keeping netRate unchanged, so a buy can change netRate more if done after the operation. This is because a buy on a smaller position has a bigger impact on the amortized value / net credit ratio.
+/// @dev Operations such as withdrawals, forceDeallocate, and sales without absorbed shortfall decrease net credit while keeping netRate unchanged, so a buy can change netRate more if done after such an operation. This is because a buy on a smaller position has a bigger impact on the amortized value / net credit ratio.
 /// @dev All profits the adapter realizes above the amortized value of a position (e.g., through withdrawing, selling, or force deallocating) work as donations to the vault (see VaultV2.sol).
 ///
 /// ROLES
