@@ -4041,7 +4041,6 @@ contract MidnightAdapterTest is Test {
         Offer memory offer = makeEnterGateBuyOffer(address(wrapper), adapterIsMaker);
 
         assertFalse(wrapper.admitterFactory(address(factory)));
-        assertTrue(wrapper.canAdmit(address(adapter), address(factory)));
         assertFalse(gate.isWhitelisted(true, address(adapter)));
         assertTrue(wrapper.creditOpen());
         takeEnterGateOffer(offer, adapterIsMaker);
@@ -4051,6 +4050,8 @@ contract MidnightAdapterTest is Test {
 
         address buyer = makeForceDeallocateBuyer(adapter);
         realVault.transfer(buyer, 1);
+        vm.expectCall(address(wrapper), abi.encodeCall(IKRCompatibleEnterGate.admit, (buyer, address(factory))), 0);
+        vm.expectCall(address(wrapper), abi.encodeCall(IKRCompatibleEnterGate.unadmit, ()), 0);
         realVault.forceDeallocate(address(adapter), abi.encode(offer.market, buyer), 0.5e18, address(this));
 
         assertFalse(adapter.admitting());
@@ -4072,16 +4073,6 @@ contract MidnightAdapterTest is Test {
         address wrapper = address(new IKRCompatibleEnterGate(address(gate), true, true, true));
         Offer memory offer = makeEnterGateBuyOffer(wrapper, adapterIsMaker);
 
-        vm.expectRevert(IMidnightAdapterBase.IncorrectEnterGate.selector);
-        takeEnterGateOffer(offer, adapterIsMaker);
-    }
-
-    function testEnterGateRequiresAdapterCreatedByFactory(bool adapterIsMaker) public {
-        (IKRCompatibleEnterGateFactory gateFactory, IWhitelistEnterSubGate gate) = setUpEnterGateRealVault(true);
-        address wrapper = createIKRCompatibleEnterGate(gateFactory, gate);
-        Offer memory offer = makeEnterGateBuyOffer(wrapper, adapterIsMaker);
-
-        vm.mockCall(address(factory), abi.encodeCall(factory.isCreated, (address(adapter))), abi.encode(false));
         vm.expectRevert(IMidnightAdapterBase.IncorrectEnterGate.selector);
         takeEnterGateOffer(offer, adapterIsMaker);
     }

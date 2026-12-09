@@ -2,7 +2,9 @@
 // Copyright (c) 2026 Morpho Association
 
 methods {
-    function canAdmit(address, address) external returns (bool) envfree;
+    function creditOpen() external returns (bool) envfree;
+    function admitEnabled() external returns (bool) envfree;
+    function admitterFactory(address) external returns (bool) envfree;
 
     // Registered adapter factories are assumed to return a constant, non-reverting value for isCreated.
     function _.isCreated(address adapter) external => isCreatedGhost[calledContract][adapter] expect(bool);
@@ -10,21 +12,21 @@ methods {
 
 persistent ghost mapping(address => mapping(address => bool)) isCreatedGhost;
 
-// Check that admit reverts if and only if canAdmit is false for the caller and factory.
+// Check that admit reverts if and only if admission is disabled, the factory is not registered, or the caller was not created by the factory.
 rule admitRevertCondition(env e, address user, address adapterFactory) {
     require e.msg.value == 0, "admit is not payable";
-    bool allowed = canAdmit(e.msg.sender, adapterFactory);
+    bool allowed = admitEnabled() && admitterFactory(adapterFactory) && isCreatedGhost[adapterFactory][e.msg.sender];
 
     admit@withrevert(e, user, adapterFactory);
 
     assert lastReverted <=> !allowed;
 }
 
-// Check that once canAdmit returns true, no call can make it return false.
-rule canAdmitIsPermanent(env e, method f, calldataarg args, address adapter, address adapterFactory) {
-    require canAdmit(adapter, adapterFactory), "canAdmit initially holds";
+// Check that once creditOpen or (admitEnabled && admitterFactory) holds, no call can make it false.
+rule ikrGateConditionIsPermanent(env e, method f, calldataarg args, address adapterFactory) {
+    require creditOpen() || (admitEnabled() && admitterFactory(adapterFactory)), "IKR condition initially holds";
 
     f(e, args);
 
-    assert canAdmit(adapter, adapterFactory);
+    assert creditOpen() || (admitEnabled() && admitterFactory(adapterFactory));
 }

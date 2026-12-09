@@ -59,7 +59,6 @@ contract IKRCompatibleEnterGateTest is Test {
         assertEq(gate.creditOpen(), creditOpen);
         assertEq(gate.debtOpen(), debtOpen);
         assertFalse(gate.admitterFactory(address(adapterFactory)));
-        assertEq(gate.canAdmit(adapter, address(adapterFactory)), creditOpen);
     }
 
     function testAdmitDisabledEvenWithRegisteredFactory(address user) public {
@@ -345,25 +344,11 @@ contract IKRCompatibleEnterGateTest is Test {
         assertEq(second.canIncreaseDebt(depositor), debtOpen2);
     }
 
-    function testCanAdmit(bool admitEnabled, bool creditOpen, bool debtOpen, bool registered, bool created) public {
-        vm.assume(!creditOpen || admitEnabled);
-        MidnightAdapterFactoryMock otherFactory = new MidnightAdapterFactoryMock();
-        if (created) otherFactory.setIsCreated(adapter, true);
-        IKRCompatibleEnterGate gate = new IKRCompatibleEnterGate(address(subGate), admitEnabled, creditOpen, debtOpen);
-        if (registered) {
-            vm.prank(creditRoleSetter);
-            gate.addAdmitterFactory(address(otherFactory));
-        }
-        assertEq(gate.admitterFactory(address(otherFactory)), registered);
-        assertEq(gate.canAdmit(adapter, address(otherFactory)), creditOpen || (admitEnabled && registered && created));
-    }
-
-    function testAdmitIsNoopWhenCreditOpen(address caller, address user, address factory) public {
+    function testAdmitStillChecksFactoryWhenCreditOpen(address caller, address user) public {
         IKRCompatibleEnterGate openCredit = new IKRCompatibleEnterGate(address(subGate), true, true, false);
-        vm.recordLogs();
+        vm.expectRevert(IIKRCompatibleEnterGate.Unauthorized.selector);
         vm.prank(caller);
-        openCredit.admit(user, factory);
-        assertEq(vm.getRecordedLogs().length, 0);
+        openCredit.admit(user, address(adapterFactory));
         assertTrue(openCredit.canIncreaseCredit(user));
     }
 }

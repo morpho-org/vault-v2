@@ -61,7 +61,6 @@ contract IKRCompatibleEnterGateFactoryTest is Test {
         assertTrue(IEnterGateFactory(address(factory)).isCreated(created));
         assertEq(IKRCompatibleEnterGate(created).subGate(), forwardedGate);
         assertFalse(IKRCompatibleEnterGate(created).admitterFactory(adapterFactory));
-        assertEq(IKRCompatibleEnterGate(created).canAdmit(makeAddr("adapter"), adapterFactory), creditOpen);
     }
 
     function testCreateIKRCompatibleEnterGateRevertsWhenCreditOpenAndAdmitDisabled(bool debtOpen) public {

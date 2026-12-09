@@ -23,7 +23,6 @@ interface IIKRCompatibleEnterGate is IEnterGate {
     function creditOpen() external view returns (bool);
     function debtOpen() external view returns (bool);
     function admitterFactory(address account) external view returns (bool);
-    function canAdmit(address adapter, address adapterFactory) external view returns (bool);
     function roleSetter() external view returns (address);
     function addAdmitterFactory(address adapterFactory) external;
     function admit(address user, address adapterFactory) external;

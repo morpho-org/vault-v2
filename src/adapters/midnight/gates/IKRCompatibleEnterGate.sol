@@ -31,13 +31,6 @@ contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
         debtOpen = _debtOpen;
     }
 
-    function canAdmit(address adapter, address adapterFactory) external view returns (bool) {
-        return creditOpen
-            || (admitEnabled
-                && admitterFactory[adapterFactory]
-                && IMidnightAdapterFactory(adapterFactory).isCreated(adapter));
-    }
-
     function roleSetter() public view returns (address) {
         return IEnterSubGate(subGate).roleSetter(true);
     }
@@ -52,15 +45,13 @@ contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
     /// @dev Transiently allow an account to increase credit in any market using this gate.
     /// @dev The caller must be debt-free, check the buyer holds its vault's shares, and clear admission in its own sale's buyer callback before token transfers.
     function admit(address user, address adapterFactory) external {
-        if (!creditOpen) {
-            require(admitEnabled, AdmitDisabled());
-            require(
-                admitterFactory[adapterFactory] && IMidnightAdapterFactory(adapterFactory).isCreated(msg.sender),
-                Unauthorized()
-            );
-            admitted = user;
-            emit Admit(msg.sender, user, adapterFactory);
-        }
+        require(admitEnabled, AdmitDisabled());
+        require(
+            admitterFactory[adapterFactory] && IMidnightAdapterFactory(adapterFactory).isCreated(msg.sender),
+            Unauthorized()
+        );
+        admitted = user;
+        emit Admit(msg.sender, user, adapterFactory);
     }
 
     /// @dev Clear the admission, should be called from the buyer callback of the buyer's take.
