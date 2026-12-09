@@ -315,7 +315,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         emit IncreaseShortfallAllowance(newShortfallAllowance);
     }
 
-    /// @dev Floors at zero so that a sale consuming allowance cannot cause a pending decrease to revert.
+    /// @dev Floors at zero so that a sale consuming allowance cannot cause a decrease to revert.
     function decreaseShortfallAllowance(uint256 allowanceDecrease) external {
         require(isCurator(msg.sender), NotAuthorized());
         uint128 newShortfallAllowance = uint256(shortfallAllowance).zeroFloorSub(allowanceDecrease).toUint128();
@@ -795,7 +795,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     }
 
     /// @dev Returns the ids that the vault caps for the market: the adapter, the family (collateral params, RCF threshold, liquidator gate and enter gate), and each collateral token.
-    /// @dev The ids ignore maturity, so markets differing only by maturity share caps.
+    /// @dev The family id ignores maturity and market.midnight, so markets differing only by maturity or Midnight instance can share caps.
     /// @dev Regardless of id caps, adapters that use IKRCompatibleEnterGateFactory as enterGateFactory will only enter ungated markets or markets with gates that allow in-kind redemptions.
     function ids(Market memory market) public view returns (bytes32[] memory) {
         bytes32[] memory idsArray = new bytes32[](2 + market.collateralParams.length);
