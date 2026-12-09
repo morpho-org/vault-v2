@@ -47,7 +47,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 ///
 /// FORCE DEALLOCATE
 /// @dev The caller must be the taker, or be authorized by the taker on Midnight.
-/// @dev The taker must hold at least 1 share of the parent vault. When the penalty is non-zero, the force-deallocated amount is bounded by the penalty withdrawn from onBehalf in the vault.
+/// @dev The taker must hold at least 1 share of the parent vault.
 /// @dev The taker must have authorized the adapter on Midnight, since the adapter takes its own sell offer on behalf of the taker.
 ///
 /// ALLOCATOR GUARDRAILS
