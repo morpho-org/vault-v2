@@ -118,7 +118,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     bool public transient inForceDeallocate;
     /// @dev Set to true after admitting the taker of forceDeallocate's take, cleared in the buy callback.
     bool public transient admitting;
-    /// @dev Pre-buy net credit and net rate of the market being bought, used by realAssets during onBuy, before allocate.
+    /// @dev Pre-buy net credit and net rate of the market being bought, used by realAssets during onBuy's enter gate checks and interest accrual.
     bytes32 public transient inProgressBuyMarketId;
     uint256 public transient inProgressBuyNetCredit;
     uint64 public transient inProgressBuyNetRate;
@@ -512,7 +512,6 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         return IRatifier(subRatifier).isRatified(offer, subRatifierData, taker);
     }
 
-    /// @dev Between recording the purchase and vault.allocate's transfer, realAssets() includes the purchase but the vault has not paid yet.
     /// @dev Can revert on extremely high rates.
     function onBuy(
         bytes32 id,
