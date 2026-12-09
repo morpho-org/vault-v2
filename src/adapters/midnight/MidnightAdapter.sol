@@ -6,11 +6,14 @@ import {IMidnight, Offer, Market} from "../../../lib/midnight/src/interfaces/IMi
 import {IRatifier} from "../../../lib/midnight/src/interfaces/IRatifier.sol";
 import {IdLib} from "../../../lib/midnight/src/libraries/IdLib.sol";
 import {CALLBACK_SUCCESS} from "../../../lib/midnight/src/libraries/ConstantsLib.sol";
+import {IMorphoStaticTyping, MarketParams, Id} from "../../../lib/morpho-blue/src/interfaces/IMorpho.sol";
+import {MarketParamsLib} from "../../../lib/morpho-blue/src/libraries/MarketParamsLib.sol";
 import {IERC20} from "../../interfaces/IERC20.sol";
 import {SafeERC20Lib} from "../../libraries/SafeERC20Lib.sol";
 import {MathLib} from "../../libraries/MathLib.sol";
 import {WAD} from "../../libraries/ConstantsLib.sol";
 import {IVaultV2} from "../../interfaces/IVaultV2.sol";
+import {IMorphoMarketV1AdapterV2} from "../interfaces/IMorphoMarketV1AdapterV2.sol";
 import {IMidnightAdapterBase, IMidnightAdapterStaticTyping, MarketData} from "./interfaces/IMidnightAdapter.sol";
 import {PackedDurationsLib} from "./libraries/PackedDurationsLib.sol";
 import {IIKRCompatibleEnterGate} from "./gates/interfaces/IIKRCompatibleEnterGate.sol";
@@ -33,10 +36,11 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev The sentinel can only remove sub-ratifiers.
 ///
 /// BUYING
-/// @dev Buy offers must set callbackData to abi.encode(adapter, data) to select where the liquidity will be deallocated, to abi.encode(address(0), "") to pull the liquidity from the vault's idle funds, or to abi.encode(address(this), abi.encode(fundingMarket)) to withdraw from a different Midnight market on the adapter.
+/// @dev Buy offers must set callbackData to abi.encode(adapter, isBlue, data) to select where the liquidity will be deallocated, to abi.encode(address(0), false, "") to pull the liquidity from the vault's idle funds, or to abi.encode(address(this), false, abi.encode(fundingMarket)) to withdraw from a different Midnight market on the adapter.
+/// @dev Set isBlue to true when adapter is a MorphoMarketV1AdapterV2 (ignored for idle and self-funded buys).
 /// @dev Sub-ratifiers can constrain the funding source of maker buys if needed.
 /// @dev Buys on markets with many collaterals may revert due to having to open many slots for the allocations.
-/// @dev Takers can call buyerAssetsBound to cap their take by the assets that the funding source can provide. Only meaningfully bounds if the source is idle assets.
+/// @dev Takers can call buyerAssetsBound to cap their take by the assets that the funding source can provide. Only meaningfully bounds if the source is idle assets, another Midnight market on this adapter, or a MorphoMarketV1AdapterV2 (isBlue = true).
 ///
 /// SELLING
 /// @dev A sale has a shortfall when the proceeds are less than the amortized value of the sold net credit.
@@ -583,7 +587,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
             IVaultV2(parentVault).accrueInterest();
             (inProgressBuyMarketId, inProgressBuyNetCredit, inProgressBuyNetRate) = (bytes32(0), 0, 0);
 
-            (address fundingAdapter, bytes memory fundingData) = abi.decode(data, (address, bytes));
+            (address fundingAdapter,, bytes memory fundingData) = abi.decode(data, (address, bool, bytes));
             if (fundingAdapter == address(this)) {
                 Market memory fundingMarket = abi.decode(fundingData, (Market));
                 require(IdLib.toId(fundingMarket) != id, SameMarketFunding());
@@ -874,12 +878,39 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /// @dev Max buyerAssets amount that the funding source can handle.
     /// @dev Takers receive the amount to take per offer from the routing layer. But the routing layer is asynchronous/offchain, and might not be up to date on the chain's latest state. To counter this, takers can query atomically this function to cap their take.
-    /// @dev Ignores some reasons why the bound might be smaller, such as caps, wrong loan token... But the routing layer can take that into account.
+    /// @dev Ignores some reasons why the bound might be smaller, such as caps, wrong loan token, wrong irm, zero allocation... But the routing layer can take that into account.
     /// @dev Reverts if data is not well formed.
-    /// @dev Returns type(uint256).max if the funding source is another adapter.
-    function buyerAssetsBound(bytes32, Market calldata, address, bytes calldata data) external view returns (uint256) {
-        (address fundingAdapter,) = abi.decode(data, (address, bytes));
+    /// @dev Returns type(uint256).max if the funding source is another non-Blue adapter (isBlue == false).
+    function buyerAssetsBound(bytes32 id, Market calldata, address, bytes calldata data)
+        external
+        view
+        returns (uint256)
+    {
+        (address fundingAdapter, bool isBlue, bytes memory fundingData) = abi.decode(data, (address, bool, bytes));
         if (fundingAdapter == address(0)) return IERC20(asset).balanceOf(parentVault);
+        if (fundingAdapter == address(this)) {
+            Market memory fundingMarket = abi.decode(fundingData, (Market));
+            bytes32 fundingMarketId = IdLib.toId(fundingMarket);
+            if (fundingMarketId == id) return 0;
+            (uint128 credit,,) = IMidnight(midnight).updatePositionView(fundingMarket, fundingMarketId, address(this));
+            return MathLib.min(
+                MathLib.min(credit, IMidnight(midnight).withdrawable(fundingMarketId)),
+                IERC20(asset).balanceOf(midnight)
+            );
+        }
+        if (isBlue) {
+            MarketParams memory marketParams = abi.decode(fundingData, (MarketParams));
+            Id marketId = MarketParamsLib.id(marketParams);
+            address morpho = IMorphoMarketV1AdapterV2(fundingAdapter).morpho();
+            (uint128 totalSupplyAssets,, uint128 totalBorrowAssets,,,) = IMorphoStaticTyping(morpho).market(marketId);
+            return MathLib.min(
+                MathLib.min(
+                    IMorphoMarketV1AdapterV2(fundingAdapter).expectedSupplyAssets(Id.unwrap(marketId)),
+                    totalSupplyAssets - totalBorrowAssets
+                ),
+                IERC20(asset).balanceOf(morpho)
+            );
+        }
         return type(uint256).max;
     }
 }
