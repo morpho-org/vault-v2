@@ -109,7 +109,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     error SellInProgress();
     error ForceSellPriceTooLow();
     error NetSellRateTooHigh();
-    error SubRatifierFailed();
+    error SubRatifierNotSet();
     error TakerHasNoShares();
     error TimelockNotDecreasing();
     error TimelockNotExpired();
