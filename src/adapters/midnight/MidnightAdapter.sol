@@ -85,7 +85,8 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev The timelocks work as in VaultV2, except submit caps data at 68 bytes, so the note about revoking submissions with large padding does not apply.
 ///
 /// TOKEN REQUIREMENTS
-/// @dev The loan token is the parent vault's asset and must satisfy its token requirements. It must also not re-enter the adapter on transfer or transferFrom.
+/// @dev The loan token must satisfy the token requirements of VaultV2 and of Midnight. It must also not re-enter the adapter or the vault on transfer, transferFrom, or approve.
+/// @dev Unusable with tokens that revert on such a sequence: approve(..., 0); approve(..., type(uint256).max).
 ///
 /// MISC
 /// @dev MidnightAdapters of the same vault, directly or through nested vaults, might not be able to trade with each other, as the buyer's onBuy accrues interest on the vault mid-sale.
