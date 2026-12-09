@@ -115,19 +115,19 @@ The curator can constrain allocator trades through these settings:
 - **`minNetBuyRate`**: Minimum simple net interest rate on each buy (WAD-scaled, per second).
 - **`maxNetSellRate`**: Maximum simple net interest rate on sales (WAD-scaled, per second), except in [force-sellable markets](#force-sellable-markets).
 - **`shortfallAllowance`**: Total shortfall allowed from sales, in asset units. It is consumed at every sale below amortized value, unless the market is [force-sellable](#force-sellable-markets).
-- **`minForceSellPrice`**: Minimum assets received per unit of sold net credit, set per market and used only for [force-sellable markets](#force-sellable-markets).
+- **`minNetForceSellPrice`**: Minimum assets received per unit of sold net credit, set per market and used only for [force-sellable markets](#force-sellable-markets).
 
-Only `minForceSellPrice` is set per market.
+Only `minNetForceSellPrice` is set per market.
 The other three settings are set for the whole adapter.
 
-`decreaseMinNetBuyRate`, `increaseMaxNetSellRate` and `increaseShortfallAllowance` are timelocked. Their opposite-direction functions are curator-only and immediate. `setMinForceSellPrice` is curator-only and immediate in either direction.
+`decreaseMinNetBuyRate`, `increaseMaxNetSellRate` and `increaseShortfallAllowance` are timelocked. Their opposite-direction functions are curator-only and immediate. `setMinNetForceSellPrice` is curator-only and immediate in either direction.
 These timelocks are not hard guarantees on depositors' future interest, and the adapter does not need them to be noncustodial.
 
 ### Force-sellable markets
 
 The curator can mark a market as `forceSellable` through a timelock.
 This disables buys and permits sales that realize losses immediately, without reducing `netRate` to absorb them.
-These sales use the curator-set `minForceSellPrice` instead of `maxNetSellRate` and `shortfallAllowance`.
+These sales use the curator-set `minNetForceSellPrice` instead of `maxNetSellRate` and `shortfallAllowance`.
 This permits sales for fewer assets than the sold net credit after maturity.
 
 ### Force-removed markets

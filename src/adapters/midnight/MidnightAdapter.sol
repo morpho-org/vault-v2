@@ -55,11 +55,11 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev The taker must have authorized the adapter on Midnight, since the adapter takes its own sell offer on behalf of the taker.
 ///
 /// ALLOCATOR GUARDRAILS
-/// @dev minNetBuyRate, maxNetSellRate, shortfallAllowance and minForceSellPrice help the curator set guardrails for allocators.
+/// @dev minNetBuyRate, maxNetSellRate, shortfallAllowance and minNetForceSellPrice help the curator set guardrails for allocators.
 /// @dev Relaxing minNetBuyRate, maxNetSellRate or shortfallAllowance is timelocked, but these timelocks are not hard guarantees on future interest for depositors.
-/// @dev Setting minForceSellPrice is curator-only and immediate in either direction.
+/// @dev Setting minNetForceSellPrice is curator-only and immediate in either direction.
 /// @dev These timelocks are not needed for the adapter to be non-custodial.
-/// @dev Sales in forceSellable markets ignore maxNetSellRate and shortfallAllowance, and are bounded by minForceSellPrice instead.
+/// @dev Sales in forceSellable markets ignore maxNetSellRate and shortfallAllowance, and are bounded by minNetForceSellPrice instead.
 ///
 /// CAPS
 /// @dev Midnight positions fill caps with their stored net credit, not their discounted book value.
@@ -143,11 +143,11 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     uint128 public minNetBuyRate;
     /// @dev Maximum rate implied by a maker or taker sale, relative to the received assets (WAD-scaled, per second).
     /// @dev Sale proceeds are measured after settlement fees, so taker sales at price 1 can fail this check.
-    /// @dev Superseded by minForceSellPrice for forceSellable markets.
+    /// @dev Superseded by minNetForceSellPrice for forceSellable markets.
     uint128 public maxNetSellRate;
     /// @dev Total shortfall that sales can still incur. Each sale with a shortfall consumes it.
     /// @dev Rounding target amortized values up and rates down can reduce interest by slightly more than the shortfall consumed.
-    /// @dev Superseded by minForceSellPrice for forceSellable markets.
+    /// @dev Superseded by minNetForceSellPrice for forceSellable markets.
     uint128 public shortfallAllowance;
 
     /* CONSTRUCTOR */
@@ -273,7 +273,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     }
 
     /// @dev When submitting setForceSellable, it's recommended to put the cap of at least one of the market's ids (e.g. the caps of the id of a broken collateral) to zero, to avoid buys in the market before it becomes force sellable or after unsetForceSellable.
-    /// @dev It is also recommended to set minForceSellPrice before setForceSellable becomes executable: anyone can then execute it, and minForceSellPrice is 0 until set.
+    /// @dev It is also recommended to set minNetForceSellPrice before setForceSellable becomes executable: anyone can then execute it, and minNetForceSellPrice is 0 until set.
     function setForceSellable(bytes32 marketId) external {
         timelocked();
         marketData[marketId].forceSellable = true;
@@ -336,10 +336,10 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         emit DecreaseMaxNetSellRate(newMaxNetSellRate);
     }
 
-    function setMinForceSellPrice(bytes32 marketId, uint256 newMinForceSellPrice) external {
+    function setMinNetForceSellPrice(bytes32 marketId, uint256 newMinNetForceSellPrice) external {
         require(isCurator(msg.sender), NotAuthorized());
-        marketData[marketId].minForceSellPrice = newMinForceSellPrice;
-        emit SetMinForceSellPrice(marketId, newMinForceSellPrice);
+        marketData[marketId].minNetForceSellPrice = newMinNetForceSellPrice;
+        emit SetMinNetForceSellPrice(marketId, newMinNetForceSellPrice);
     }
 
     /* ALLOCATOR FUNCTIONS */
@@ -645,7 +645,9 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         _marketData.netCredit = newNetCredit;
         uint256 absorbedShortfall;
         if (_marketData.forceSellable) {
-            require(sellerAssets >= soldNetCredit.mulDivUp(_marketData.minForceSellPrice, WAD), ForceSellPriceTooLow());
+            require(
+                sellerAssets >= soldNetCredit.mulDivUp(_marketData.minNetForceSellPrice, WAD), ForceSellNetPriceTooLow()
+            );
         } else {
             uint256 ttm = market.maturity.zeroFloorSub(block.timestamp);
             require(sellerAssets >= soldNetCredit.mulDivUp(WAD, WAD + maxNetSellRate * ttm), NetSellRateTooHigh());
