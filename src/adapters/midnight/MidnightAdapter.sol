@@ -268,6 +268,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         emit IncreaseMaxMarkets(newMaxMarkets);
     }
 
+    /// @dev May go below the existing market count.
     function decreaseMaxMarkets(uint256 newMaxMarkets) external {
         require(isCurator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
         require(newMaxMarkets <= maxMarkets, MaxMarketsNotDecreasing());

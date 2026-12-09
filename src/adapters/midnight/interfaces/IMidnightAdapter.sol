@@ -159,7 +159,6 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     function increaseMaxTtm(uint256 newMaxTtm) external;
     function decreaseMaxTtm(uint256 newMaxTtm) external;
     function increaseMaxMarkets(uint256 newMaxMarkets) external;
-    /// @dev May go below the existing market count.
     function decreaseMaxMarkets(uint256 newMaxMarkets) external;
     function increaseShortfallAllowance(uint256 allowanceIncrease) external;
     function decreaseShortfallAllowance(uint256 allowanceDecrease) external;
