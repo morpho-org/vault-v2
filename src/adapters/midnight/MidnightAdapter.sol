@@ -281,6 +281,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         emit SetForceSellable(marketId);
     }
 
+    /// @dev Sentinels can call this but it does not strictly decrease risk as it may prevent leaving a bad market.
     function unsetForceSellable(bytes32 marketId) external {
         require(isCurator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
         marketData[marketId].forceSellable = false;
