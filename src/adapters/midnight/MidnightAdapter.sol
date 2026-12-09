@@ -55,7 +55,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev Relaxing these guardrails is timelocked, but these timelocks are not hard guarantees on future interest for depositors.
 /// @dev These timelocks are not needed for the adapter to be non-custodial.
 /// @dev Sales in forceSellable markets ignore maxNetSellRate and shortfallAllowance, and are bounded by minForceSellPrice instead.
-/// @dev If minNetBuyRate < maxNetSellRate, allocators can lose / steal the future interest by buying high, selling low but still above the amortized value (without any shortfall allowance).
+/// @dev If minNetBuyRate < maxNetSellRate, allocators can lose / steal the future interest by buying high, selling low but above the amortized value (without any shortfall allowance).
 ///
 /// CAPS
 /// @dev Midnight positions fill caps with their stored net credit, not their discounted book value.
