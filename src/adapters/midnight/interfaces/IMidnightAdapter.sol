@@ -4,7 +4,7 @@ pragma solidity >=0.8.0;
 
 import {IAdapter} from "../../../interfaces/IAdapter.sol";
 import {Market, Offer} from "../../../../lib/midnight/src/interfaces/IMidnight.sol";
-import {IBuyCallback, ISellCallback} from "../../../../lib/midnight/src/interfaces/ICallbacks.sol";
+import {IBuyCallback, ISellCallback, IBuyerAssetsBound} from "../../../../lib/midnight/src/interfaces/ICallbacks.sol";
 import {IRatifier} from "../../../../lib/midnight/src/interfaces/IRatifier.sol";
 
 struct MarketData {
@@ -24,7 +24,7 @@ struct MarketData {
 
 /// @dev This interface is used for factorizing IMidnightAdapterStaticTyping and IMidnightAdapter.
 /// @dev Consider using the IMidnightAdapter interface instead of this one.
-interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifier {
+interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IBuyerAssetsBound, IRatifier {
     /* EVENTS */
 
     event Constructor(
