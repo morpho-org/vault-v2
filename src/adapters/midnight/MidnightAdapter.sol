@@ -507,8 +507,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         return IRatifier(subRatifier).isRatified(offer, subRatifierData, taker);
     }
 
-    /// @dev During enter-gate checks and accrueInterest, realAssets() excludes the buy.
-    /// @dev After accrueInterest and until allocate transfers the assets, realAssets() includes the buy before the vault pays.
+
     /// @dev Can revert on extremely high rates.
     function onBuy(
         bytes32 id,
