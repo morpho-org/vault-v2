@@ -17,7 +17,7 @@ import {IMidnightAdapter} from "../interfaces/IMidnightAdapter.sol";
 import {IMidnightAdapterBoundV1} from "./interfaces/IMidnightAdapterBoundV1.sol";
 
 /// @dev Buyer assets bound contract for MidnightAdapter buy offers.
-/// @dev Bounds idle vault assets, self-funded Midnight markets on the adapter, MorphoMarketV1AdapterV2 adapters created by morphoMarketV1AdapterV2Factory, and MorphoVaultV1Adapter adapters created by morphoVaultV1AdapterFactory.
+/// @dev Bounds buys funded by vault idle assets, another Midnight market on the adapter, a Morpho Blue adapter, or a Morpho Vault V1 adapter.
 contract MidnightAdapterBoundV1 is IMidnightAdapterBoundV1 {
     address public immutable morphoMarketV1AdapterV2Factory;
     address public immutable morphoVaultV1AdapterFactory;
@@ -27,10 +27,10 @@ contract MidnightAdapterBoundV1 is IMidnightAdapterBoundV1 {
         morphoVaultV1AdapterFactory = _morphoVaultV1AdapterFactory;
     }
 
-    /// @dev Max buyerAssets amount that the funding source can provide.
-    /// @dev Ignores some reasons why the bound can be smaller, such as caps, wrong loan token, wrong irm, zero allocation, or force-removed market.
+    /// @dev Max buyerAssets amount that the funding source can handle.
+    /// @dev Ignores some reasons why the bound might be smaller, such as caps, wrong loan token, wrong irm, zero allocation... But the routing layer can take that into account.
     /// @dev Reverts if data is not well formed.
-    /// @dev Returns 0 for same-market self-funding and type(uint256).max for unrecognized funding adapters.
+    /// @dev Returns type(uint256).max for unrecognized funding adapters.
     function buyerAssetsBound(bytes32 id, Market calldata, address buyer, bytes calldata data)
         external
         view
