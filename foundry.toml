@@ -8,6 +8,7 @@ evm_version = "cancun"
 ignored_error_codes = ["transient-storage"]
 ignored_error_codes_from = [["test", ["code-size", "init-code-size"]]]
 ignored_warnings_from = ["lib"]
+auto_detect_remappings = false
 
 [lint]
 # Silence warnings on import files that produce no artifact.
