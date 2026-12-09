@@ -14,6 +14,7 @@ import {
 /// @dev A side can be made open at deployment, letting any account enter on that side (forever).
 /// @dev As with any enter gate, it does not prevent accounts from exiting the market.
 /// @dev Use this contract through an enter gate, which can add admissions on top of these checks.
+/// @dev IKRCompatibleEnterGate needs a credit-side roleSetter to add adapter factories, even when the credit side is open.
 /// @dev If block.chainid changes (hard fork), the EIP-712 domain separator changes and previously signed messages are no longer valid.
 contract WhitelistEnterSubGate is IWhitelistEnterSubGate {
     /// STORAGE ///
