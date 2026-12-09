@@ -52,7 +52,7 @@ import {IReceiveSharesGate, ISendSharesGate, IReceiveAssetsGate, ISendAssetsGate
 /// @dev Also used to accrue interest only once per transaction (see the "share price" section).
 /// @dev Relative caps can still be manipulated by allocators (with short-term deposits), but it requires capital.
 /// @dev The behavior of firstTotalAssets is different when the vault has totalAssets=0, but it does not matter internally because in this case there are no investments to cap.
-/// @dev Actions that add liquidity such as liquidations or sales can let depositors exit at the share price of the first accrual even though the vault has incurred some losses since.
+/// @dev Actions that add liquidity while creating a loss such as liquidations or sales at a loss can let depositors exit at the share price of the first accrual even though the vault has incurred some losses since.
 ///
 /// ADAPTERS
 /// @dev Loose specification of adapters:
