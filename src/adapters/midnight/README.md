@@ -69,7 +69,7 @@ An active market is a market where the adapter stores non-zero net credit.
 The adapter tracks at most 250 active markets.
 
 `realAssets` returns the total amortized net credit across active markets.
-For each market, the adapter amortizes net credit using `netRate`, a simple interest rate, over the time left before maturity (`ttm`):
+For each market, the adapter amortizes net credit using `netRate`, a simple interest rate (WAD-scaled, per second), over the time left before maturity (`ttm`, in seconds):
 
 ```
 assets = floor(netCredit / (1 + netRate * ttm))
@@ -112,8 +112,8 @@ Vault sentinels can only cancel offers.
 These constraints are intended for operational quality of life, not to provide guarantees to depositors.
 The curator can constrain allocator trades through these settings:
 
-- **`minNetBuyRate`**: Minimum simple net interest rate on each buy.
-- **`maxNetSellRate`**: Maximum simple net interest rate on sales, except in [force-sellable markets](#force-sellable-markets).
+- **`minNetBuyRate`**: Minimum simple net interest rate on each buy (WAD-scaled, per second).
+- **`maxNetSellRate`**: Maximum simple net interest rate on sales (WAD-scaled, per second), except in [force-sellable markets](#force-sellable-markets).
 - **`shortfallAllowance`**: Total shortfall allowed from sales, in asset units. It is consumed at every sale below amortized value, unless the market is [force-sellable](#force-sellable-markets).
 - **`minForceSellPrice`**: Minimum assets received per unit of sold net credit, set per market and used only for [force-sellable markets](#force-sellable-markets).
 
