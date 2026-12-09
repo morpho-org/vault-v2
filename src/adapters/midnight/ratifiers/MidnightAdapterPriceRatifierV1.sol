@@ -19,7 +19,7 @@ import {IMidnightAdapter} from "../interfaces/IMidnightAdapter.sol";
 /// @dev Allocators of the adapter's parent vault can ratify or unratify roots; sentinels can only unratify.
 /// @dev Allocators and sentinels can authorize other addresses through the adapter's Midnight instance to act on their behalf. This is not present in PriceRatifierV1.
 /// @dev Approved roots remain ratified after an allocator is removed, until explicitly unratified.
-/// @dev Anyone can call the ratifier to store a ratification, but this does not impact adapter ratifications.
+/// @dev Nothing is checked on the maker and on Midnight.
 contract MidnightAdapterPriceRatifierV1 is IMidnightAdapterPriceRatifierV1 {
     mapping(address maker => mapping(bytes32 root => Ratification)) public ratification;
 
