@@ -25,7 +25,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev Losses are immediately accounted in realAssets() minus a discount applied to the remaining interest to be earned, in proportion to the relative sizes of the loss and the adapter's position in the market hit by the loss.
 /// @dev Markets with a zero loss factor use stored net credit; otherwise realAssets reads it from Midnight.
 /// @dev realAssets may revert while the adapter is selling.
-/// @dev Operations such as withdrawals, forceDeallocate, and sales without absorbed shortfall decrease net credit while keeping netRate unchanged, so a buy can change netRate more if done after such an operation. This is because a buy on a smaller position has a bigger impact on the amortized value / net credit ratio.
+/// @dev The adapter's netRate values might depend on the order of operations because buys/sells' impact on netRate depends on the net credit.
 /// @dev All profits the adapter realizes above the amortized value of a position (e.g., through withdrawing, selling, or force deallocating) work as donations to the vault (see VaultV2.sol).
 ///
 /// ROLES
