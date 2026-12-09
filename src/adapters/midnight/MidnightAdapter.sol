@@ -36,7 +36,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev Buy offers must set callbackData to abi.encode(adapter, data) to select where the liquidity will be deallocated, to abi.encode(address(0), "") to pull the liquidity from the vault's idle funds, or to abi.encode(address(this), abi.encode(market)) to withdraw from a Midnight market on the adapter.
 /// @dev For self-funding, data is abi.encode(fundingMarket).
 /// @dev Sub-ratifiers can constrain the funding source of maker buys if needed.
-/// @dev Buys on markets with many collaterals may revert due to the high gas cost. Allocators should consider this factor when making offers.
+/// @dev Buys on markets with many collaterals may revert due to having to open many slots for the allocations.
 ///
 /// SELLING
 /// @dev A sale has a shortfall when the proceeds are less than the amortized value of the sold net credit.
