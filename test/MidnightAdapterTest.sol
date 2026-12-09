@@ -2021,11 +2021,11 @@ contract MidnightAdapterTest is Test {
         assertFalse(adapter.isSubRatifier(address(priceRatifier)), "removed by sentinel");
     }
 
-    function testRatifySubRatifierFailed(uint256 seed, address subRatifier) public {
+    function testRatifySubRatifierNotSet(uint256 seed, address subRatifier) public {
         vm.setSeed(seed);
         vm.assume(!adapter.isSubRatifier(subRatifier));
         Offer memory offer = _ratificationSetup();
-        vm.expectRevert(IMidnightAdapterBase.SubRatifierFailed.selector);
+        vm.expectRevert(IMidnightAdapterBase.SubRatifierNotSet.selector);
         adapter.isRatified(offer, abi.encode(subRatifier, bytes("")), taker);
     }
 
@@ -2065,7 +2065,7 @@ contract MidnightAdapterTest is Test {
         vm.prank(signerAllocator);
         adapter.setIsSubRatifier(address(priceRatifier), false);
         vm.prank(taker);
-        vm.expectRevert(IMidnightAdapterBase.SubRatifierFailed.selector);
+        vm.expectRevert(IMidnightAdapterBase.SubRatifierNotSet.selector);
         midnight.take(offer, data, offer.maxUnits, taker, taker, address(0), "");
 
         addSubRatifier(adapter, address(priceRatifier));
@@ -2690,10 +2690,10 @@ contract MidnightAdapterTest is Test {
         vm.prank(taker);
         midnight.repay(initial.market, 8e18, taker, address(0), "");
         decreaseDurationCap(1, 0.9e18);
-        Offer memory next = fundedDurationOffer(7 days, 4e18);
+        Offer memory next = fundedDurationOffer(8 days, 4e18);
         next.group = bytes32("funded duration buy");
         next.callbackData = abi.encode(address(adapter), abi.encode(initial.market));
-        // The seven-day exposure falls from 12 to 8 during funding: below 90%.
+        // The exposure at the seven-day threshold falls from 12 to 8 during funding: below 90%.
         take(next);
         assertEq(storedDurationAllocations(adapter)[1], 8e18);
 
@@ -4705,6 +4705,32 @@ contract MidnightAdapterTest is Test {
         take(offer);
     }
 
+    /// forge-config: default.isolate = true
+    function testTakeSameMarketSelfFundedReverts() public {
+        Market memory market = freshPosition(MAX_TICK).market;
+        vm.prank(taker);
+        midnight.repay(market, 8e18, taker, address(0), "");
+
+        Offer memory offer = makeExternalOffer(market, false, 1e18, MAX_TICK);
+        vm.prank(signerAllocator);
+        vm.expectRevert(IMidnightAdapterBase.SameMarketFunding.selector);
+        adapter.take(offer, "", offer.maxUnits, abi.encode(address(adapter), abi.encode(market)));
+    }
+
+    /// forge-config: default.isolate = true
+    function testOnBuySameMarketSelfFundedReverts() public {
+        Offer memory initial = freshPosition(MAX_TICK);
+        vm.prank(taker);
+        midnight.repay(initial.market, 8e18, taker, address(0), "");
+
+        Offer memory offer = makeBuyOffer(7 days, 1e18, MAX_TICK);
+        offer.group = bytes32("same market purchase");
+        offer.callbackData = abi.encode(address(adapter), abi.encode(initial.market));
+        midnight.supplyCollateral(offer.market, 0, offer.maxUnits, taker);
+        vm.expectRevert(IMidnightAdapterBase.SameMarketFunding.selector);
+        directTake(offer);
+    }
+
     function testOnSellNotMidnight(address caller) public {
         vm.assume(caller != address(midnight));
         vm.prank(caller);
@@ -5826,30 +5852,6 @@ contract MidnightAdapterTest is Test {
         vm.expectEmit(address(adapter));
         emit IMidnightAdapterBase.Sell(_marketId(offer.market), 0.02e18, 0.02e18, 9.98e18, 0, type(uint128).max);
         sellUnits(offer.market, 0.02e18, MAX_TICK);
-    }
-
-    function testBuySelfFundedSameMarketEmitsNetCreditBeforeNestedWithdrawal() public {
-        Offer memory initial = buy(30 days, 100e18);
-        bytes32 marketId = _marketId(initial.market);
-        skip(1 days);
-        deal(address(loanToken), address(this), 50e18);
-        SafeERC20Lib.safeApprove(address(loanToken), address(midnight), 50e18);
-        midnight.repay(initial.market, 50e18, taker, address(0), "");
-        deal(address(loanToken), address(parentVault), 0);
-
-        Offer memory roll = makeBuyOffer(initial.market.maturity - block.timestamp, 50e18, MAX_TICK);
-        roll.market = initial.market;
-        roll.group = bytes32(vm.randomUint());
-        roll.callbackData = abi.encode(address(adapter), abi.encode(initial.market));
-        midnight.supplyCollateral(roll.market, 0, roll.maxUnits, taker);
-        midnight.supplyCollateral(roll.market, 1, roll.maxUnits, taker);
-        vm.expectEmit(address(adapter));
-        emit IMidnightAdapterBase.Buy(marketId, 50e18, 50e18, 150e18, 0);
-        vm.expectEmit(address(adapter));
-        emit IMidnightAdapterBase.WithdrawToVault(marketId, 50e18, 100e18);
-        take(roll);
-
-        assertEq(adapter.marketData(marketId).netCredit, 100e18);
     }
 
     function testBuyEventNetCreditDoesNotIncludeNestedWithdrawal() public {
@@ -7120,26 +7122,24 @@ contract MidnightAdapterTest is Test {
     }
 
     /// forge-config: default.isolate = true
-    function testBackingSelfFunding(bool sameMarket, bool fullWithdrawal) public {
+    function testBackingSelfFunding(bool fullWithdrawal) public {
         Offer memory initial = freshPosition(MAX_TICK);
         vm.prank(taker);
         midnight.repay(initial.market, 8e18, taker, address(0), "");
 
         uint256 withdrawnAssets = fullWithdrawal ? 8e18 : 3e18;
-        Offer memory offer = makeBuyOffer(sameMarket ? 7 days : 6 days, withdrawnAssets, MAX_TICK);
+        Offer memory offer = makeBuyOffer(6 days, withdrawnAssets, MAX_TICK);
         offer.group = bytes32("self-funded purchase");
         offer.callbackData = abi.encode(address(adapter), abi.encode(initial.market));
         midnight.supplyCollateral(offer.market, 0, offer.maxUnits, taker);
 
         vm.expectEmit(address(adapter));
-        emit IMidnightAdapterBase.WithdrawToVault(
-            _marketId(initial.market), withdrawnAssets, sameMarket ? 8e18 : 8e18 - withdrawnAssets
-        );
+        emit IMidnightAdapterBase.WithdrawToVault(_marketId(initial.market), withdrawnAssets, 8e18 - withdrawnAssets);
         directTake(offer);
 
-        assertEq(adapter.marketData(_marketId(initial.market)).netCredit, sameMarket ? 8e18 : 8e18 - withdrawnAssets);
-        assertEq(adapter.marketData(_marketId(offer.market)).netCredit, sameMarket ? 8e18 : offer.maxUnits);
-        assertEq(adapter.marketIdsLength(), sameMarket || fullWithdrawal ? 1 : 2);
+        assertEq(adapter.marketData(_marketId(initial.market)).netCredit, 8e18 - withdrawnAssets);
+        assertEq(adapter.marketData(_marketId(offer.market)).netCredit, offer.maxUnits);
+        assertEq(adapter.marketIdsLength(), fullWithdrawal ? 1 : 2);
         assertEq(midnight.withdrawable(_marketId(initial.market)), 8e18 - withdrawnAssets);
         assertEq(realVault.allocation(adapter.adapterId()), 8e18);
         assertEq(loanToken.balanceOf(address(realVault)), 2e18);
@@ -7149,25 +7149,23 @@ contract MidnightAdapterTest is Test {
     }
 
     /// forge-config: default.isolate = true
-    function testBackingSelfFundingTake(bool sameMarket, bool fullWithdrawal) public {
+    function testBackingSelfFundingTake(bool fullWithdrawal) public {
         Offer memory initial = freshPosition(MAX_TICK);
         vm.prank(taker);
         midnight.repay(initial.market, 8e18, taker, address(0), "");
 
         uint256 withdrawnAssets = fullWithdrawal ? 8e18 : 3e18;
-        Market memory market = makeBuyOffer(sameMarket ? 7 days : 6 days, 0, MAX_TICK).market;
+        Market memory market = makeBuyOffer(6 days, 0, MAX_TICK).market;
         Offer memory offer = makeExternalOffer(market, false, withdrawnAssets, MAX_TICK);
 
         vm.expectEmit(address(adapter));
-        emit IMidnightAdapterBase.WithdrawToVault(
-            _marketId(initial.market), withdrawnAssets, sameMarket ? 8e18 : 8e18 - withdrawnAssets
-        );
+        emit IMidnightAdapterBase.WithdrawToVault(_marketId(initial.market), withdrawnAssets, 8e18 - withdrawnAssets);
         vm.prank(signerAllocator);
         adapter.take(offer, "", offer.maxUnits, abi.encode(address(adapter), abi.encode(initial.market)));
 
-        assertEq(adapter.marketData(_marketId(initial.market)).netCredit, sameMarket ? 8e18 : 8e18 - withdrawnAssets);
-        assertEq(adapter.marketData(_marketId(market)).netCredit, sameMarket ? 8e18 : offer.maxUnits);
-        assertEq(adapter.marketIdsLength(), sameMarket || fullWithdrawal ? 1 : 2);
+        assertEq(adapter.marketData(_marketId(initial.market)).netCredit, 8e18 - withdrawnAssets);
+        assertEq(adapter.marketData(_marketId(market)).netCredit, offer.maxUnits);
+        assertEq(adapter.marketIdsLength(), fullWithdrawal ? 1 : 2);
         assertEq(midnight.withdrawable(_marketId(initial.market)), 8e18 - withdrawnAssets);
         assertEq(realVault.allocation(adapter.adapterId()), 8e18);
         assertEq(loanToken.balanceOf(address(realVault)), 2e18);
@@ -7177,7 +7175,7 @@ contract MidnightAdapterTest is Test {
     }
 
     /// forge-config: default.isolate = true
-    function testBackingSelfFundingAfterLoss(bool sameMarket) public {
+    function testBackingSelfFundingAfterLoss() public {
         Offer memory initial = freshPosition(MAX_TICK);
         vm.prank(taker);
         midnight.repay(initial.market, 4e18, taker, address(0), "");
@@ -7187,16 +7185,14 @@ contract MidnightAdapterTest is Test {
         uint256 expected = realVault.totalAssets();
         assertApproxEqAbs(expected, 6e18, 1);
 
-        Offer memory offer = makeBuyOffer(sameMarket ? 7 days : 6 days, 3e18, MAX_TICK);
+        Offer memory offer = makeBuyOffer(6 days, 3e18, MAX_TICK);
         offer.group = bytes32("self-funded purchase");
         offer.callbackData = abi.encode(address(adapter), abi.encode(initial.market));
         midnight.supplyCollateral(offer.market, 0, offer.maxUnits, taker);
         directTake(offer);
 
-        assertEq(
-            adapter.marketData(_marketId(initial.market)).netCredit, sameMarket ? expected - 2e18 : expected - 5e18
-        );
-        assertEq(adapter.marketData(_marketId(offer.market)).netCredit, sameMarket ? expected - 2e18 : 3e18);
+        assertEq(adapter.marketData(_marketId(initial.market)).netCredit, expected - 5e18);
+        assertEq(adapter.marketData(_marketId(offer.market)).netCredit, 3e18);
         assertEq(midnight.withdrawable(_marketId(initial.market)), 1e18);
         assertEq(realVault.allocation(adapter.adapterId()), expected - 2e18);
         assertEq(loanToken.balanceOf(address(realVault)), 2e18);

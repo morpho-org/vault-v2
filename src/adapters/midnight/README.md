@@ -22,7 +22,7 @@ The shareholder can then withdraw from the vault to complete the in-kind redempt
 ### Enter gates
 
 The adapter can be configured with an `enterGateFactory`, such as [IKRCompatibleEnterGateFactory](./gates/IKRCompatibleEnterGateFactory.sol).
-When `enterGateFactory` is set, the adapter can only enter markets that allow in-kind redemptions (i.e. without gate or with an enter gate deployed by `enterGateFactory` that ensures IKR can be done).
+When `enterGateFactory` is `IKRCompatibleEnterGateFactory`, the adapter can only enter markets that allow in-kind redemptions (i.e. without gate or with an enter gate deployed by `enterGateFactory` that ensures IKR can be done).
 If `admitEnabled` (fixed at deployment) is set to true and the adapter factory is in the gate's `admitterFactory` mapping, the adapter can then temporarily allow the shareholder to receive credit during `forceDeallocate`, even if the sub-gate would reject them, effectively ensuring that IKR can be done.
 With `admitEnabled = false`, adapters with `enterGateFactory` set cannot enter markets that use this gate.
 `IKRCompatibleEnterGate` uses an arbitrary separate contract, called the sub-gate, to check who can normally receive credit.
@@ -41,7 +41,7 @@ The vault caps the stored net credit of the adapter, not its amortized net credi
 The granularity of the caps is the following:
 
 - Adapter-wide
-- Market "family": collateral parameters, RCF threshold, liquidator gate, and enter gate, regardless of maturity
+- Market "family": collateral parameters, RCF threshold, liquidator gate, and enter gate, regardless of maturity or Midnight instance
 - Each collateral token
 
 ### Duration caps
@@ -69,7 +69,7 @@ An active market is a market where the adapter stores non-zero net credit.
 The adapter tracks at most 250 active markets.
 
 `realAssets` returns the total amortized net credit across active markets.
-For each market, the adapter amortizes net credit using `netRate`, a simple interest rate, over the time left before maturity (`ttm`):
+For each market, the adapter amortizes net credit using `netRate`, a simple interest rate (WAD-scaled, per second), over the time left before maturity (`ttm`, in seconds):
 
 ```
 assets = floor(netCredit / (1 + netRate * ttm))
@@ -91,7 +91,7 @@ Bad debt reduces `realAssets` immediately without changing the `netRate` of the 
 
 ### Funding
 
-Buys can use the idle assets of the vault, assets deallocated from another adapter, or withdrawable liquidity from the markets of the adapter.
+Buys can use the idle assets of the vault, assets deallocated from another adapter, or withdrawable liquidity from another market on the same Midnight adapter.
 On buys, the callback data of the trade selects the funding source, and allocators control it (as part of the take function arguments, or of the offer callback data).
 Allocators and sentinels can withdraw assets from a Midnight market of the adapter.
 
@@ -102,7 +102,7 @@ Vault allocators choose which sub-ratifiers can approve offers made by the adapt
 Two sub-ratifiers are available:
 
 - [MidnightAdapterPriceRatifierV1](./ratifiers/MidnightAdapterPriceRatifierV1.sol): For offers at fixed prices.
-- [MidnightAdapterRateRatifierV1](./ratifiers/MidnightAdapterRateRatifierV1.sol): For buy offers with a minimum rate and sell offers with a maximum rate.
+- [MidnightAdapterRateRatifierV1](./ratifiers/MidnightAdapterRateRatifierV1.sol): For buy offers with a minimum rate and sell offers with a maximum rate (not net rate).
 
 In both contracts, vault allocators can approve offers and cancel offers.
 Vault sentinels can only cancel offers.
@@ -112,8 +112,8 @@ Vault sentinels can only cancel offers.
 These constraints are intended for operational quality of life, not to provide guarantees to depositors.
 The curator can constrain allocator trades through these settings:
 
-- **`minNetBuyRate`**: Minimum simple net interest rate on each buy.
-- **`maxNetSellRate`**: Maximum simple net interest rate on sales, except in [force-sellable markets](#force-sellable-markets).
+- **`minNetBuyRate`**: Minimum simple net interest rate on each buy (WAD-scaled, per second).
+- **`maxNetSellRate`**: Maximum simple net interest rate on sales (WAD-scaled, per second), except in [force-sellable markets](#force-sellable-markets).
 - **`shortfallAllowance`**: Total shortfall allowed from sales, in asset units. It is consumed at every sale below amortized value, unless the market is [force-sellable](#force-sellable-markets).
 - **`minForceSellPrice`**: Minimum assets received per unit of sold net credit, set per market and used only for [force-sellable markets](#force-sellable-markets).
 
@@ -145,7 +145,7 @@ The `skimRecipient` can call `skim` to collect any token held by the adapter, in
 
 The adapter reads roles directly from its `parentVault`:
 
-- **Curator**: Configures `maxTtm`, operational constraints (with timelocks when relaxing them), force-sellable markets, `skimRecipient`, and timelocks. Can submit market removals and revoke pending changes.
+- **Curator**: Configures `maxTtm`, operational constraints, force-sellable markets, `skimRecipient`, and timelocks. Can submit market removals and revoke pending changes.
 - **Allocators**: Trade, withdraw repaid assets, manage sub-ratifiers, approve offers, and cancel offer approvals.
 - **Sentinels**: Withdraw repaid assets, revoke pending changes, decrease `maxTtm`, and unset `forceSellable`. Can disable sub-ratifiers and cancel offer approvals.
 
@@ -161,6 +161,7 @@ One gate can be the enterGate of multiple markets.
 For ordinary permission checks, the gate calls its `subGate` with the account.
 During `forceDeallocate`, a Midnight adapter from a registered factory can temporarily admit a shareholder of its parent vault to receive credit without subgate approval.
 The adapter sells through its own offer and is the buyer callback of that sale: it clears the admission in that callback, before Midnight transfers the loan token, so neither the buyer nor the token can reuse it.
+`IKRCompatibleEnterGate` needs a credit-side `roleSetter` on its subgate to add adapter factories, even when the credit side is open.
 `IKRCompatibleEnterGateFactory` deploys `IKRCompatibleEnterGate` contracts.
 
 ### `WhitelistEnterSubGate`
