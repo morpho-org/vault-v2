@@ -166,6 +166,9 @@ contract MidnightAdapterGasTest is BaseTest {
         setterRatifier = ISetterRatifier(deployCode("SetterRatifier.sol:SetterRatifier", abi.encode(address(midnight))));
 
         _submitAndSet(address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (90 days)));
+        _submitAndSet(
+            address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (adapter.MAX_MAX_MARKETS()))
+        );
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.addAdapter, (address(adapter))));
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.setIsAllocator, (address(adapter), true)));
         _submitAndSet(
@@ -184,7 +187,7 @@ contract MidnightAdapterGasTest is BaseTest {
         SafeERC20Lib.safeApprove(address(collateralToken), address(midnight), type(uint256).max);
         vm.stopPrank();
 
-        uint256 maxMarkets = adapter.MAX_MARKETS();
+        uint256 maxMarkets = adapter.maxMarkets();
         CollateralParams[] memory soldCollaterals = _soldCollaterals();
         soldCollateralIndex = _collateralIndex(soldCollaterals, address(collateralToken));
         for (uint256 i; i < soldCollaterals.length; i++) {
@@ -312,7 +315,7 @@ contract MidnightAdapterGasTest is BaseTest {
             midnight.claimableSettlementFee(address(underlyingToken)), claimableSettlementFeeBefore, "settlement fee"
         );
         assertGt(midnight.continuousFeeCredit(soldMarketId), continuousFeeCreditBefore, "continuous fee");
-        assertEq(adapter.marketIdsLength(), adapter.MAX_MARKETS() - 1, "sold market removed");
+        assertEq(adapter.marketIdsLength(), adapter.maxMarkets() - 1, "sold market removed");
         assertEq(vault.allowance(onBehalf, address(exiter)), delegatedAllowance - sharesSpent, "allowance spent");
         assertEq(underlyingToken.balanceOf(address(morpho)), soldUnits, "Morpho Blue repaid");
         assertEq(underlyingToken.balanceOf(address(exiter)), 0, "exiter balance");

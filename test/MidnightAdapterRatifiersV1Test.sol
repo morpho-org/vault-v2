@@ -579,6 +579,8 @@ contract MidnightAdapterRateRatifierV1IntegrationTest is Test {
         vault.setAbsoluteCap(durationId, type(uint128).max);
         adapter.submit(abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (30 days)));
         adapter.increaseMaxTtm(30 days);
+        adapter.submit(abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (256)));
+        adapter.increaseMaxMarkets(256);
         MidnightAdapterRateRatifierV1 ratifier = new MidnightAdapterRateRatifierV1();
         adapter.setIsSubRatifier(address(ratifier), true);
         deal(address(loanToken), address(vault), 1e24);

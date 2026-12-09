@@ -42,6 +42,8 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     event DecreaseMinNetBuyRate(uint256 newMinNetBuyRate);
     event IncreaseMaxTtm(uint256 newMaxTtm);
     event DecreaseMaxTtm(address indexed sender, uint256 newMaxTtm);
+    event IncreaseMaxMarkets(uint256 newMaxMarkets);
+    event DecreaseMaxMarkets(address indexed sender, uint256 newMaxMarkets);
     event IncreaseShortfallAllowance(uint256 newShortfallAllowance);
     event DecreaseShortfallAllowance(uint256 newShortfallAllowance);
     event IncreaseMaxNetSellRate(uint256 newMaxNetSellRate);
@@ -91,7 +93,10 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     error IncorrectMaker();
     error IncorrectReceiver();
     error InvalidLength();
+    error InvalidMaxMarkets();
     error LoanAssetMismatch();
+    error MaxMarketsNotDecreasing();
+    error MaxMarketsNotIncreasing();
     error MaxTtmTooHigh();
     error MaxTtmTooLow();
     error MaxNetSellRateTooLow();
@@ -124,7 +129,8 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     function asset() external view returns (address);
     function marketIds(uint256) external view returns (bytes32);
     function marketIdsLength() external view returns (uint256);
-    function MAX_MARKETS() external view returns (uint256);
+    function maxMarkets() external view returns (uint256);
+    function MAX_MAX_MARKETS() external view returns (uint256);
     function MAX_DURATIONS() external view returns (uint256);
     function midnight() external view returns (address);
     function enterGateFactory() external view returns (address);
@@ -152,6 +158,8 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     function decreaseMinNetBuyRate(uint256 newMinNetBuyRate) external;
     function increaseMaxTtm(uint256 newMaxTtm) external;
     function decreaseMaxTtm(uint256 newMaxTtm) external;
+    function increaseMaxMarkets(uint256 newMaxMarkets) external;
+    function decreaseMaxMarkets(uint256 newMaxMarkets) external;
     function increaseShortfallAllowance(uint256 allowanceIncrease) external;
     function decreaseShortfallAllowance(uint256 allowanceDecrease) external;
     function increaseMaxNetSellRate(uint256 newMaxNetSellRate) external;
