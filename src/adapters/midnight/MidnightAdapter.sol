@@ -84,6 +84,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 ///
 /// TOKEN REQUIREMENTS
 /// @dev The loan token must satisfy the token requirements of VaultV2 and of Midnight. It must also not re-enter the adapter or the vault on transfer, transferFrom, or approve.
+/// @dev Unusable with tokens that revert on such a sequence: approve(..., 0); approve(..., type(uint256).max).
 ///
 /// MISC
 /// @dev MidnightAdapters of the same vault, directly or through nested vaults, might not be able to trade with each other, as the buyer's onBuy accrues interest on the vault mid-sale.
