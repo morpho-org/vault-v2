@@ -60,6 +60,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev Setting minNetForceSellPrice is curator-only and immediate in either direction.
 /// @dev These timelocks are not needed for the adapter to be non-custodial.
 /// @dev Sales in forceSellable markets ignore maxNetSellRate and shortfallAllowance, and are bounded by minNetForceSellPrice instead.
+/// @dev If minNetBuyRate < maxNetSellRate, allocators can lose / steal the future interest by buying high, selling low but above the amortized value (without any shortfall allowance).
 ///
 /// CAPS
 /// @dev Midnight positions fill caps with their stored net credit, not their discounted book value.
