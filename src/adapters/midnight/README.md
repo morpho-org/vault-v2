@@ -72,7 +72,7 @@ The adapter tracks at most 250 active markets.
 For each market, the adapter amortizes net credit using `netRate`, a simple interest rate (WAD-scaled, per second), over the time left before maturity (`ttm`, in seconds):
 
 ```
-assets = floor(netCredit * WAD / (WAD + netRate * ttm))
+assets = floor(netCredit / (1 + netRate * ttm))
 ```
 
 Unearned interest is the difference between net credit and amortized net credit.
