@@ -3,7 +3,8 @@
 
 methods {
     function multicall(bytes[]) external => HAVOC_ALL DELETE;
-    function MAX_MARKETS() external returns (uint256) envfree;
+    function maxMarkets() external returns (uint256) envfree;
+    function MAX_MARKETS_LIMIT() external returns (uint256) envfree;
 
     // durationAllocations loops over marketIds and, with optimistic_loop, paths with more than loop_iter iterations are pruned, so without this summary onBuy would only be checked on short market lists, while the invariants depend on the list's length.
     // The ids summary is needed, because otherwise the prover wouldn't resolve Midnight's calls in the functions that call ids.
@@ -39,15 +40,25 @@ function arbitraryAllocations(uint256 length) returns uint256[] {
     return allocations;
 }
 
-// Prove that the market list has at most MAX_MARKETS entries.
+// Prove that the admission limit is at most MAX_MARKETS_LIMIT.
+strong invariant maxMarketsBounded()
+    maxMarkets() <= MAX_MARKETS_LIMIT();
+
+// Prove that the market list has at most MAX_MARKETS_LIMIT entries, so the uint8 index does not truncate and sums over the list cannot overflow.
 strong invariant marketIdsLengthBounded()
-    currentContract.marketIds.length <= MAX_MARKETS();
+    currentContract.marketIds.length <= MAX_MARKETS_LIMIT()
+    {
+        preserved {
+            requireInvariant maxMarketsBounded();
+        }
+    }
 
 // Prove that the index stored for each listed market is its position in the list.
 strong invariant marketIdsIndex()
     forall uint256 i. i < currentContract.marketIds.length => currentContract.marketData[currentContract.marketIds[i]].index == i
     {
         preserved {
+            requireInvariant maxMarketsBounded();
             requireInvariant marketIdsLengthBounded();
             requireInvariant listedHasNonZeroNetCredit();
         }
