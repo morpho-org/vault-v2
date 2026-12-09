@@ -80,7 +80,7 @@ contract MidnightAdapterIntegrationTest is BaseTest {
 
         _submitAndSet(address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (90 days)));
         _submitAndSet(
-            address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (adapter.MAX_MARKETS_LIMIT()))
+            address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (adapter.MAX_MAX_MARKETS()))
         );
 
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.addAdapter, (address(adapter))));
@@ -367,7 +367,7 @@ contract MidnightAdapterIntegrationTest is BaseTest {
         _submitAndSet(address(gatedAdapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (90 days)));
         _submitAndSet(
             address(gatedAdapter),
-            abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (gatedAdapter.MAX_MARKETS_LIMIT()))
+            abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (gatedAdapter.MAX_MAX_MARKETS()))
         );
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.addAdapter, (address(gatedAdapter))));
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.setIsAllocator, (address(gatedAdapter), true)));

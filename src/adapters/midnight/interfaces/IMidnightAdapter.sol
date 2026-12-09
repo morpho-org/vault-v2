@@ -130,7 +130,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     function marketIds(uint256) external view returns (bytes32);
     function marketIdsLength() external view returns (uint256);
     function maxMarkets() external view returns (uint256);
-    function MAX_MARKETS_LIMIT() external view returns (uint256);
+    function MAX_MAX_MARKETS() external view returns (uint256);
     function MAX_DURATIONS() external view returns (uint256);
     function midnight() external view returns (address);
     function enterGateFactory() external view returns (address);

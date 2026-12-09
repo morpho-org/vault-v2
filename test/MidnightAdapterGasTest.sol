@@ -167,7 +167,7 @@ contract MidnightAdapterGasTest is BaseTest {
 
         _submitAndSet(address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (90 days)));
         _submitAndSet(
-            address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (adapter.MAX_MARKETS_LIMIT()))
+            address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (adapter.MAX_MAX_MARKETS()))
         );
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.addAdapter, (address(adapter))));
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.setIsAllocator, (address(adapter), true)));

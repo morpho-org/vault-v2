@@ -97,7 +97,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /* CONSTANTS */
 
-    uint256 public constant MAX_MARKETS_LIMIT = 256;
+    uint256 public constant MAX_MAX_MARKETS = 256;
     uint256 public constant MAX_DURATIONS = 8;
 
     /* IMMUTABLES */
@@ -263,7 +263,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     function increaseMaxMarkets(uint256 newMaxMarkets) external {
         timelocked();
         require(newMaxMarkets >= maxMarkets, MaxMarketsNotIncreasing());
-        require(newMaxMarkets <= MAX_MARKETS_LIMIT, InvalidMaxMarkets());
+        require(newMaxMarkets <= MAX_MAX_MARKETS, InvalidMaxMarkets());
         maxMarkets = newMaxMarkets;
         emit IncreaseMaxMarkets(newMaxMarkets);
     }
@@ -572,7 +572,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                 if (oldNetCredit == 0) {
                     require(marketIds.length < maxMarkets, TooManyMarkets());
                     _marketData.maturity = market.maturity.toUint40();
-                    // forge-lint: disable-next-item(unsafe-typecast) marketIds.length < maxMarkets <= MAX_MARKETS_LIMIT == 256.
+                    // forge-lint: disable-next-item(unsafe-typecast) marketIds.length < maxMarkets <= MAX_MAX_MARKETS == 256.
                     _marketData.index = uint8(marketIds.length);
                     marketIds.push(id);
                 }
@@ -880,7 +880,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                 netRate = _marketData.netRate;
             }
             // Cannot overflow: numerator (uint128 * WAD) and denominator (WAD + uint64 * uint40) are << 2^256.
-            // Each iteration adds at most netCredit (uint128) and there are at most MAX_MARKETS_LIMIT additions, so assets does not overflow either.
+            // Each iteration adds at most netCredit (uint128) and there are at most MAX_MAX_MARKETS additions, so assets does not overflow either.
             unchecked {
                 assets += netCredit * WAD / (WAD + netRate * maturity.zeroFloorSub(block.timestamp));
             }
