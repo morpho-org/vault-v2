@@ -22,7 +22,7 @@ import {IMidnightAdapter} from "../interfaces/IMidnightAdapter.sol";
 /// @dev Allocators and sentinels can authorize other addresses through the adapter's Midnight instance to act on their behalf. This is not present in RateRatifierV1.
 /// @dev Approved roots remain ratified after an allocator is removed, until explicitly unratified.
 /// @dev Ratifiers consider the rate, not the rate net of continuous fees.
-/// @dev Nothing is checked on the maker and the Midnight address it returns.
+/// @dev Nothing is checked on the maker and on Midnight.
 contract MidnightAdapterRateRatifierV1 is IMidnightAdapterRateRatifierV1 {
     using UtilsLib for uint256;
 
