@@ -161,9 +161,7 @@ contract MidnightAdapterGasTest is BaseTest {
         );
         adapter = IMidnightAdapter(factory.createMidnightAdapter(address(vault), durations, address(0), bytes32(0)));
         priceSubRatifier = IMidnightAdapterPriceRatifierV1(
-            deployCode(
-                "MidnightAdapterPriceRatifierV1.sol:MidnightAdapterPriceRatifierV1", abi.encode(address(factory))
-            )
+            deployCode("MidnightAdapterPriceRatifierV1.sol:MidnightAdapterPriceRatifierV1")
         );
         setterRatifier = ISetterRatifier(deployCode("SetterRatifier.sol:SetterRatifier", abi.encode(address(midnight))));
 

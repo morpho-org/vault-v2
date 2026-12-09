@@ -14,21 +14,13 @@ import {HashLib} from "../../../../lib/midnight/src/ratifiers/libraries/HashLib.
 
 import {IVaultV2} from "../../../interfaces/IVaultV2.sol";
 import {IMidnightAdapter} from "../interfaces/IMidnightAdapter.sol";
-import {IMidnightAdapterFactory} from "../interfaces/IMidnightAdapterFactory.sol";
 
 /// @dev See comments in lib/midnight/src/ratifiers/PriceRatifierV1.sol. The difference is that roots are ratified by the parent vault's allocators and sentinels instead of the maker's authorized addresses.
 /// @dev Allocators of the adapter's parent vault can ratify or unratify roots; sentinels can only unratify.
-/// @dev Allocators and sentinels can authorize other addresses through the adapter's Midnight instance to act on their behalf.
+/// @dev Allocators and sentinels can authorize other addresses through the adapter's Midnight instance to act on their behalf. This is not present in PriceRatifierV1.
 /// @dev Approved roots remain ratified after an allocator is removed, until explicitly unratified.
 contract MidnightAdapterPriceRatifierV1 is IMidnightAdapterPriceRatifierV1 {
-    /// @dev Roots can only be ratified for makers created by this factory.
-    address public immutable adapterFactory;
-
     mapping(address maker => mapping(bytes32 root => Ratification)) public ratification;
-
-    constructor(address _adapterFactory) {
-        adapterFactory = _adapterFactory;
-    }
 
     function isRootRatified(address maker, bytes32 root) external view returns (bool) {
         return ratification[maker][root].isRootRatified;
@@ -42,7 +34,6 @@ contract MidnightAdapterPriceRatifierV1 is IMidnightAdapterPriceRatifierV1 {
         external
         returns (bytes32)
     {
-        require(IMidnightAdapterFactory(adapterFactory).isCreated(maker), Unauthorized());
         address parentVault = IMidnightAdapter(maker).parentVault();
         require(
             (IVaultV2(parentVault).isAllocator(onBehalf)
@@ -69,7 +60,6 @@ contract MidnightAdapterPriceRatifierV1 is IMidnightAdapterPriceRatifierV1 {
         bytes32 r,
         bytes32 s
     ) external returns (bytes32) {
-        require(IMidnightAdapterFactory(adapterFactory).isCreated(maker), Unauthorized());
         address parentVault = IMidnightAdapter(maker).parentVault();
         require(deadline >= block.timestamp, DeadlineExpired());
         bytes32 hashStruct = keccak256(
