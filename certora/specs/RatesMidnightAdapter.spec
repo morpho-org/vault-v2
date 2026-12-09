@@ -48,11 +48,11 @@ rule buyRevertsIfNetRateTooLow(env e, bytes32 marketId, MidnightAdapter.Market m
     assert lastReverted;
 }
 
-// Check that a sale in a forceSellable market reverts if its price is below minForceSellNetPrice.
+// Check that a sale in a forceSellable market reverts if its price is below minNetForceSellPrice.
 rule forceSaleRevertsIfNetPriceTooLow(env e, bytes32 marketId, MidnightAdapter.Market market, uint256 sellerAssets, uint256 soldCredit, uint256 sellPendingFeeDecrease, address seller, address receiver, bytes callbackData) {
     mathint soldNetCredit = soldCredit - sellPendingFeeDecrease;
     require currentContract.marketData[marketId].forceSellable, "assume the market is forceSellable";
-    require sellerAssets * WAD() < soldNetCredit * currentContract.marketData[marketId].minForceSellNetPrice, "assume the price is below minForceSellNetPrice";
+    require sellerAssets * WAD() < soldNetCredit * currentContract.marketData[marketId].minNetForceSellPrice, "assume the price is below minNetForceSellPrice";
 
     onSell@withrevert(e, marketId, market, sellerAssets, soldCredit, sellPendingFeeDecrease, seller, receiver, callbackData);
 

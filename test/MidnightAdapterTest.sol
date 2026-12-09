@@ -738,38 +738,38 @@ contract MidnightAdapterTest is Test {
         adapter.increaseMaxNetSellRate(uint256(type(uint128).max) + 1);
     }
 
-    function testMinForceSellNetPriceDirections(uint256 low, uint256 high, bytes32 marketId) public {
+    function testMinNetForceSellPriceDirections(uint256 low, uint256 high, bytes32 marketId) public {
         if (low > high) (low, high) = (high, low);
-        setMinForceSellNetPrice(marketId, low);
+        setMinNetForceSellPrice(marketId, low);
         vm.expectEmit(address(adapter));
-        emit IMidnightAdapterBase.SetMinForceSellNetPrice(marketId, high);
+        emit IMidnightAdapterBase.SetMinNetForceSellPrice(marketId, high);
         vm.prank(curator);
-        adapter.setMinForceSellNetPrice(marketId, high);
-        assertEq(adapter.marketData(marketId).minForceSellNetPrice, high);
+        adapter.setMinNetForceSellPrice(marketId, high);
+        assertEq(adapter.marketData(marketId).minNetForceSellPrice, high);
         vm.prank(curator);
-        adapter.setMinForceSellNetPrice(marketId, high);
+        adapter.setMinNetForceSellPrice(marketId, high);
         vm.expectEmit(address(adapter));
-        emit IMidnightAdapterBase.SetMinForceSellNetPrice(marketId, low);
+        emit IMidnightAdapterBase.SetMinNetForceSellPrice(marketId, low);
         vm.prank(curator);
-        adapter.setMinForceSellNetPrice(marketId, low);
-        assertEq(adapter.marketData(marketId).minForceSellNetPrice, low);
+        adapter.setMinNetForceSellPrice(marketId, low);
+        assertEq(adapter.marketData(marketId).minNetForceSellPrice, low);
     }
 
-    function testMinForceSellNetPriceNotAuthorized(address caller, bool sentinel, bytes32 marketId) public {
+    function testMinNetForceSellPriceNotAuthorized(address caller, bool sentinel, bytes32 marketId) public {
         vm.assume(caller != curator);
         if (sentinel) {
             stdstore.target(address(parentVault)).sig("isSentinel(address)").with_key(caller).checked_write(true);
         }
-        setMinForceSellNetPrice(marketId, 1);
+        setMinNetForceSellPrice(marketId, 1);
         vm.expectRevert(IMidnightAdapterBase.NotAuthorized.selector);
         vm.prank(caller);
-        adapter.setMinForceSellNetPrice(marketId, 2);
+        adapter.setMinNetForceSellPrice(marketId, 2);
         vm.expectRevert(IMidnightAdapterBase.NotAuthorized.selector);
         vm.prank(caller);
-        adapter.setMinForceSellNetPrice(marketId, 1);
+        adapter.setMinNetForceSellPrice(marketId, 1);
         vm.expectRevert(IMidnightAdapterBase.NotAuthorized.selector);
         vm.prank(caller);
-        adapter.setMinForceSellNetPrice(marketId, 0);
+        adapter.setMinNetForceSellPrice(marketId, 0);
     }
 
     /* MULTICALL */
@@ -936,11 +936,11 @@ contract MidnightAdapterTest is Test {
         assertFalse(adapter.marketData(marketId).forceSellable);
     }
 
-    function testForceSellablePreservesMarketData(bool newForceSellable, uint256 newMinForceSellNetPrice) public {
+    function testForceSellablePreservesMarketData(bool newForceSellable, uint256 newMinNetForceSellPrice) public {
         Offer memory first = buy(1 days, 1e18);
         Offer memory second = buy(7 days, 1e18, discountTick);
         bytes32 marketId = _marketId(second.market);
-        setMinForceSellNetPrice(marketId, newMinForceSellNetPrice);
+        setMinNetForceSellPrice(marketId, newMinNetForceSellPrice);
         MarketData memory before = adapter.marketData(marketId);
 
         setForceSellable(marketId);
@@ -955,7 +955,7 @@ contract MidnightAdapterTest is Test {
         sell(first.market, 1e18);
         assertEq(adapter.marketData(marketId).index, 0, "updated index");
         assertEq(adapter.marketData(marketId).forceSellable, newForceSellable, "setting unchanged");
-        assertEq(adapter.marketData(marketId).minForceSellNetPrice, newMinForceSellNetPrice, "min price unchanged");
+        assertEq(adapter.marketData(marketId).minNetForceSellPrice, newMinNetForceSellPrice, "min price unchanged");
     }
 
     function testForceRemoveNotSubmitted(address caller, bytes32 marketId) public {
@@ -1864,12 +1864,12 @@ contract MidnightAdapterTest is Test {
         assertEq(adapter.marketData(marketId).netCredit, 1e18, "net credit");
     }
 
-    function testMinForceSellNetPriceDefault(bytes32 marketId) public view {
-        assertEq(adapter.marketData(marketId).minForceSellNetPrice, 0, "no minimum price by default");
+    function testMinNetForceSellPriceDefault(bytes32 marketId) public view {
+        assertEq(adapter.marketData(marketId).minNetForceSellPrice, 0, "no minimum price by default");
     }
 
-    /// @dev The sale is priced exactly at minForceSellNetPrice, so one wei higher reverts.
-    function testMinForceSellNetPriceBoundary(bool postMaturity) public {
+    /// @dev The sale is priced exactly at minNetForceSellPrice, so one wei higher reverts.
+    function testMinNetForceSellPriceBoundary(bool postMaturity) public {
         uint256 tick = MAX_TICK - 4;
         uint256 price = TickLib.tickToPrice(tick);
         Offer memory initial = buy(30 days, 1e18, MAX_TICK);
@@ -1878,33 +1878,33 @@ contract MidnightAdapterTest is Test {
         if (postMaturity) skip(31 days);
         deal(address(loanToken), taker, 1e18);
 
-        setMinForceSellNetPrice(marketId, price + 1);
+        setMinNetForceSellPrice(marketId, price + 1);
         vm.expectRevert(IMidnightAdapterBase.ForceSellNetPriceTooLow.selector);
         sellUnits(initial.market, 1e18, tick);
 
-        setMinForceSellNetPrice(marketId, price);
+        setMinNetForceSellPrice(marketId, price);
         sellUnits(initial.market, 1e18, tick);
         assertEq(adapter.marketData(marketId).netCredit, 0, "net credit");
-        assertEq(adapter.marketData(marketId).minForceSellNetPrice, price, "min price retained");
+        assertEq(adapter.marketData(marketId).minNetForceSellPrice, price, "min price retained");
     }
 
-    function testMinForceSellNetPriceIgnoredInOtherMarkets() public {
+    function testMinNetForceSellPriceIgnoredInOtherMarkets() public {
         Offer memory initial = buy(30 days, 1e18, MAX_TICK);
         bytes32 marketId = _marketId(initial.market);
         deal(address(loanToken), taker, 1e18);
 
-        setMinForceSellNetPrice(marketId, type(uint128).max);
+        setMinNetForceSellPrice(marketId, type(uint128).max);
         sellUnits(initial.market, 1e18, MAX_TICK);
         assertEq(adapter.marketData(marketId).netCredit, 0, "net credit");
     }
 
-    function testMinForceSellNetPriceDoesNotBlockForceDeallocate() public {
+    function testMinNetForceSellPriceDoesNotBlockForceDeallocate() public {
         Offer memory initial = buy(30 days, 1e18, MAX_TICK);
         bytes32 marketId = _marketId(initial.market);
         deal(address(loanToken), address(this), 0.25e18);
 
         setForceSellable(marketId);
-        setMinForceSellNetPrice(marketId, type(uint128).max);
+        setMinNetForceSellPrice(marketId, type(uint128).max);
         forceDeallocate(initial.market, 0.25e18);
         assertEq(adapter.marketData(marketId).netCredit, 0.75e18);
     }
@@ -5910,7 +5910,7 @@ contract MidnightAdapterTest is Test {
         Offer memory offer = buy(30 days, 1e18);
         bytes32 marketId = _marketId(offer.market);
         if (forceSellable) setForceSellable(marketId);
-        setMinForceSellNetPrice(marketId, type(uint256).max);
+        setMinNetForceSellPrice(marketId, type(uint256).max);
         if (forceRemoved) forceRemove(marketId);
 
         vm.record();
@@ -6248,9 +6248,9 @@ contract MidnightAdapterTest is Test {
         }
     }
 
-    function setMinForceSellNetPrice(bytes32 marketId, uint256 newMinForceSellNetPrice) internal {
+    function setMinNetForceSellPrice(bytes32 marketId, uint256 newMinNetForceSellPrice) internal {
         vm.prank(curator);
-        adapter.setMinForceSellNetPrice(marketId, newMinForceSellNetPrice);
+        adapter.setMinNetForceSellPrice(marketId, newMinNetForceSellPrice);
     }
 
     function take(Offer memory offer) internal {
