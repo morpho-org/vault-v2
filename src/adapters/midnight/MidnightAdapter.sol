@@ -33,8 +33,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev The sentinel can only remove sub-ratifiers.
 ///
 /// BUYING
-/// @dev Buy offers must set callbackData to abi.encode(adapter, data) to select where the liquidity will be deallocated, to abi.encode(address(0), "") to pull the liquidity from the vault's idle funds, or to abi.encode(address(this), abi.encode(market)) to withdraw from a Midnight market on the adapter.
-/// @dev For self-funding, data is abi.encode(fundingMarket).
+/// @dev Buy offers must set callbackData to abi.encode(adapter, data) to select where the liquidity will be deallocated, to abi.encode(address(0), "") to pull the liquidity from the vault's idle funds, or to abi.encode(address(this), abi.encode(fundingMarket)) to withdraw from a different Midnight market on the adapter.
 /// @dev Sub-ratifiers can constrain the funding source of maker buys if needed.
 /// @dev Buys on markets with many collaterals may revert due to having to open many slots for the allocations.
 ///
@@ -585,7 +584,9 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
             (address fundingAdapter, bytes memory fundingData) = abi.decode(data, (address, bytes));
             if (fundingAdapter == address(this)) {
-                (bytes32[] memory _ids, int256 change) = withdrawToVault(abi.decode(fundingData, (Market)), buyerAssets);
+                Market memory fundingMarket = abi.decode(fundingData, (Market));
+                require(IdLib.toId(fundingMarket) != id, SameMarketFunding());
+                (bytes32[] memory _ids, int256 change) = withdrawToVault(fundingMarket, buyerAssets);
                 IVaultV2(parentVault).deallocate(address(this), abi.encode(_ids, change), buyerAssets);
             } else if (fundingAdapter != address(0)) {
                 IVaultV2(parentVault).deallocate(fundingAdapter, fundingData, buyerAssets);
