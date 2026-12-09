@@ -10,14 +10,17 @@ contract IKRCompatibleEnterGateFactory is IIKRCompatibleEnterGateFactory {
 
     /// @dev The salt is derived from msg.sender to prevent front-running issues. Bundles (shared msg.sender) must derive preSalt from the initiator too.
     // forge-lint: disable-next-line(mixed-case-function) IKR is an acronym.
-    function createIKRCompatibleEnterGate(address subGate, bool admitEnabled, bytes32 preSalt)
-        external
-        returns (address)
-    {
+    function createIKRCompatibleEnterGate(
+        address subGate,
+        bool admitEnabled,
+        bool creditOpen,
+        bool debtOpen,
+        bytes32 preSalt
+    ) external returns (address) {
         bytes32 salt = keccak256(abi.encode(preSalt, msg.sender));
-        address gate = address(new IKRCompatibleEnterGate{salt: salt}(subGate, admitEnabled));
+        address gate = address(new IKRCompatibleEnterGate{salt: salt}(subGate, admitEnabled, creditOpen, debtOpen));
         isCreated[gate] = true;
-        emit CreateIKRCompatibleEnterGate(msg.sender, gate, subGate, admitEnabled, preSalt);
+        emit CreateIKRCompatibleEnterGate(msg.sender, gate, subGate, admitEnabled, creditOpen, debtOpen, preSalt);
         return gate;
     }
 }

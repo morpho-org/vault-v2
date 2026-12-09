@@ -24,8 +24,7 @@ contract IKRCompatibleEnterGateTest is Test {
         vm.setEvmVersion("osaka");
         subGate = IWhitelistEnterSubGate(
             deployCode(
-                "WhitelistEnterSubGate.sol:WhitelistEnterSubGate:default",
-                abi.encode(creditRoleSetter, debtRoleSetter, false, false)
+                "WhitelistEnterSubGate.sol:WhitelistEnterSubGate:default", abi.encode(creditRoleSetter, debtRoleSetter)
             )
         );
         vm.prank(creditRoleSetter);
@@ -34,27 +33,37 @@ contract IKRCompatibleEnterGateTest is Test {
         subGate.setIsWhitelister(false, address(this), true);
         adapterFactory = new MidnightAdapterFactoryMock();
         adapterFactory.setIsCreated(adapter, true);
-        wrapper = new IKRCompatibleEnterGate(address(subGate), true);
+        wrapper = new IKRCompatibleEnterGate(address(subGate), true, false, false);
         vm.prank(creditRoleSetter);
         wrapper.addAdmitterFactory(address(adapterFactory));
     }
 
     function testConstructor() public view {
         assertTrue(wrapper.admitEnabled());
+        assertFalse(wrapper.creditOpen());
+        assertFalse(wrapper.debtOpen());
         assertEq(wrapper.subGate(), address(subGate));
         assertEq(wrapper.roleSetter(), creditRoleSetter);
         assertTrue(wrapper.admitterFactory(address(adapterFactory)));
     }
 
-    function testConstructorAdmissionDisabled() public {
-        IKRCompatibleEnterGate disabled = new IKRCompatibleEnterGate(address(subGate), false);
-        assertEq(disabled.subGate(), address(subGate));
-        assertFalse(disabled.admitEnabled());
-        assertFalse(disabled.admitterFactory(address(adapterFactory)));
+    function testConstructorFlags(bool admitEnabled, bool creditOpen, bool debtOpen) public {
+        if (creditOpen && !admitEnabled) {
+            vm.expectRevert(IIKRCompatibleEnterGate.AdmitDisabledWithCreditOpen.selector);
+            new IKRCompatibleEnterGate(address(subGate), admitEnabled, creditOpen, debtOpen);
+            return;
+        }
+        IKRCompatibleEnterGate gate = new IKRCompatibleEnterGate(address(subGate), admitEnabled, creditOpen, debtOpen);
+        assertEq(gate.subGate(), address(subGate));
+        assertEq(gate.admitEnabled(), admitEnabled);
+        assertEq(gate.creditOpen(), creditOpen);
+        assertEq(gate.debtOpen(), debtOpen);
+        assertFalse(gate.admitterFactory(address(adapterFactory)));
+        assertEq(gate.canAdmit(adapter, address(adapterFactory)), creditOpen);
     }
 
     function testAdmitDisabledEvenWithRegisteredFactory(address user) public {
-        IKRCompatibleEnterGate disabled = new IKRCompatibleEnterGate(address(subGate), false);
+        IKRCompatibleEnterGate disabled = new IKRCompatibleEnterGate(address(subGate), false, false, false);
         vm.prank(creditRoleSetter);
         disabled.addAdmitterFactory(address(adapterFactory));
         assertTrue(disabled.admitterFactory(address(adapterFactory)));
@@ -66,7 +75,7 @@ contract IKRCompatibleEnterGateTest is Test {
     }
 
     function testDisabledAdmissionPreservesSubGatePermissions() public {
-        IKRCompatibleEnterGate disabled = new IKRCompatibleEnterGate(address(subGate), false);
+        IKRCompatibleEnterGate disabled = new IKRCompatibleEnterGate(address(subGate), false, false, false);
         subGate.setIsWhitelisted(true, depositor, true);
         subGate.setIsWhitelisted(false, depositor, true);
         assertTrue(disabled.canIncreaseCredit(depositor));
@@ -218,7 +227,7 @@ contract IKRCompatibleEnterGateTest is Test {
     }
 
     function testSharedSubGateSharesWhitelist() public {
-        IKRCompatibleEnterGate otherWrapper = new IKRCompatibleEnterGate(address(subGate), true);
+        IKRCompatibleEnterGate otherWrapper = new IKRCompatibleEnterGate(address(subGate), true, false, false);
         subGate.setIsWhitelisted(true, depositor, true);
         subGate.setIsWhitelisted(false, recipient, true);
         assertTrue(wrapper.canIncreaseCredit(depositor));
@@ -230,7 +239,7 @@ contract IKRCompatibleEnterGateTest is Test {
     }
 
     function testSharedSubGateKeepsAdmissionsAndFactoriesSeparate() public {
-        IKRCompatibleEnterGate otherWrapper = new IKRCompatibleEnterGate(address(subGate), true);
+        IKRCompatibleEnterGate otherWrapper = new IKRCompatibleEnterGate(address(subGate), true, false, false);
         assertFalse(otherWrapper.admitterFactory(address(adapterFactory)));
         vm.expectRevert(IIKRCompatibleEnterGate.Unauthorized.selector);
         vm.prank(adapter);
@@ -256,7 +265,7 @@ contract IKRCompatibleEnterGateTest is Test {
     }
 
     function testSharedSubGateRoleSetterChangesForBothWrappers() public {
-        IKRCompatibleEnterGate otherWrapper = new IKRCompatibleEnterGate(address(subGate), true);
+        IKRCompatibleEnterGate otherWrapper = new IKRCompatibleEnterGate(address(subGate), true, false, false);
         address newRoleSetter = makeAddr("newRoleSetter");
         vm.prank(creditRoleSetter);
         subGate.setRoleSetter(true, newRoleSetter);
@@ -272,16 +281,89 @@ contract IKRCompatibleEnterGateTest is Test {
         assertTrue(otherWrapper.admitterFactory(address(adapterFactory)));
     }
 
-    function testSharedSubGateOpenSides(bool creditOpen, bool debtOpen) public {
-        address openSubGate = deployCode(
-            "WhitelistEnterSubGate.sol:WhitelistEnterSubGate:default",
-            abi.encode(creditRoleSetter, debtRoleSetter, creditOpen, debtOpen)
+    function testOpenCreditSideLetsAnyoneIn(address account, address other) public {
+        vm.assume(account != other);
+        IKRCompatibleEnterGate openCredit = new IKRCompatibleEnterGate(address(subGate), true, true, false);
+        subGate.setIsWhitelisted(false, account, true);
+
+        assertTrue(openCredit.canIncreaseCredit(account));
+        assertTrue(openCredit.canIncreaseCredit(other));
+        assertTrue(openCredit.canIncreaseCredit(address(0)));
+        // The debt side still honors the subgate whitelist.
+        assertTrue(openCredit.canIncreaseDebt(account));
+        assertFalse(openCredit.canIncreaseDebt(other));
+    }
+
+    function testOpenDebtSideLetsAnyoneIn(bool admitEnabled, address account, address other) public {
+        vm.assume(account != other);
+        IKRCompatibleEnterGate openDebt = new IKRCompatibleEnterGate(address(subGate), admitEnabled, false, true);
+        subGate.setIsWhitelisted(true, account, true);
+
+        assertTrue(openDebt.canIncreaseDebt(account));
+        assertTrue(openDebt.canIncreaseDebt(other));
+        assertTrue(openDebt.canIncreaseDebt(address(0)));
+        // The credit side still honors the subgate whitelist.
+        assertTrue(openDebt.canIncreaseCredit(account));
+        assertFalse(openDebt.canIncreaseCredit(other));
+    }
+
+    function testOpenSideIgnoresSubGateWhitelist(bool creditSide, address account, bool whitelisted) public {
+        IKRCompatibleEnterGate openGate =
+            new IKRCompatibleEnterGate(address(subGate), creditSide, creditSide, !creditSide);
+        subGate.setIsWhitelisted(creditSide, account, whitelisted);
+        assertTrue(creditSide ? openGate.canIncreaseCredit(account) : openGate.canIncreaseDebt(account));
+    }
+
+    function testOpenSideBypassesRevertingSubGate(bool creditSide, address account) public {
+        IKRCompatibleEnterGate openGate =
+            new IKRCompatibleEnterGate(address(subGate), creditSide, creditSide, !creditSide);
+        vm.mockCallRevert(
+            address(subGate), abi.encodeCall(IEnterSubGate.creditIncreaseAllowed, (account)), "gate reverted"
         );
-        IKRCompatibleEnterGate first = new IKRCompatibleEnterGate(openSubGate, true);
-        IKRCompatibleEnterGate second = new IKRCompatibleEnterGate(openSubGate, true);
-        assertEq(first.canIncreaseCredit(depositor), creditOpen);
-        assertEq(second.canIncreaseCredit(depositor), creditOpen);
-        assertEq(first.canIncreaseDebt(depositor), debtOpen);
-        assertEq(second.canIncreaseDebt(depositor), debtOpen);
+        vm.mockCallRevert(
+            address(subGate), abi.encodeCall(IEnterSubGate.debtIncreaseAllowed, (account)), "gate reverted"
+        );
+        if (creditSide) {
+            assertTrue(openGate.canIncreaseCredit(account));
+            vm.expectRevert(bytes("gate reverted"));
+            openGate.canIncreaseDebt(account);
+        } else {
+            assertTrue(openGate.canIncreaseDebt(account));
+            vm.expectRevert(bytes("gate reverted"));
+            openGate.canIncreaseCredit(account);
+        }
+    }
+
+    function testSharedSubGateDifferentOpenSides(bool creditOpen1, bool debtOpen1, bool creditOpen2, bool debtOpen2)
+        public
+    {
+        IKRCompatibleEnterGate first = new IKRCompatibleEnterGate(address(subGate), true, creditOpen1, debtOpen1);
+        IKRCompatibleEnterGate second = new IKRCompatibleEnterGate(address(subGate), true, creditOpen2, debtOpen2);
+        assertEq(first.canIncreaseCredit(depositor), creditOpen1);
+        assertEq(second.canIncreaseCredit(depositor), creditOpen2);
+        assertEq(first.canIncreaseDebt(depositor), debtOpen1);
+        assertEq(second.canIncreaseDebt(depositor), debtOpen2);
+    }
+
+    function testCanAdmit(bool admitEnabled, bool creditOpen, bool debtOpen, bool registered, bool created) public {
+        vm.assume(!creditOpen || admitEnabled);
+        MidnightAdapterFactoryMock otherFactory = new MidnightAdapterFactoryMock();
+        if (created) otherFactory.setIsCreated(adapter, true);
+        IKRCompatibleEnterGate gate = new IKRCompatibleEnterGate(address(subGate), admitEnabled, creditOpen, debtOpen);
+        if (registered) {
+            vm.prank(creditRoleSetter);
+            gate.addAdmitterFactory(address(otherFactory));
+        }
+        assertEq(gate.admitterFactory(address(otherFactory)), registered);
+        assertEq(gate.canAdmit(adapter, address(otherFactory)), creditOpen || (admitEnabled && registered && created));
+    }
+
+    function testAdmitIsNoopWhenCreditOpen(address caller, address user, address factory) public {
+        IKRCompatibleEnterGate openCredit = new IKRCompatibleEnterGate(address(subGate), true, true, false);
+        vm.recordLogs();
+        vm.prank(caller);
+        openCredit.admit(user, factory);
+        assertEq(vm.getRecordedLogs().length, 0);
+        assertTrue(openCredit.canIncreaseCredit(user));
     }
 }

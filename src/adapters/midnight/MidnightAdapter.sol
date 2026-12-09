@@ -75,7 +75,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 ///
 /// ENTER GATE
 /// @dev When configured with an enter gate factory, the adapter can temporarily allow buyers to increase their credit in its registered gates by calling `admit`, and it clears that admission from its own buyer callback, before Midnight transfers the loan token.
-/// @dev With enterGateFactory set, the adapter can only enter gated markets whose gate was created by enterGateFactory, has admission enabled and lists the adapter's factory in admitterFactory.
+/// @dev With enterGateFactory set, the adapter can only enter gated markets whose gate was created by enterGateFactory and returns true on canAdmit(adapter, adapter.factory()).
 /// @dev Gates created by enterGateFactory must not reenter the adapter, directly or indirectly, on `admit` or `unadmit`.
 /// @dev If enterGateFactory is not IKRCompatibleEnterGateFactory, the adapter may enter gated markets that do not allow in-kind redemptions. In particular, with enterGateFactory = address(0), the adapter does not restrict which enter gates it accepts.
 ///
@@ -572,8 +572,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                 require(
                     market.enterGate == address(0) || enterGateFactory == address(0)
                         || (IEnterGateFactory(enterGateFactory).isCreated(market.enterGate)
-                            && IIKRCompatibleEnterGate(market.enterGate).admitEnabled()
-                            && IIKRCompatibleEnterGate(market.enterGate).admitterFactory(factory)),
+                            && IIKRCompatibleEnterGate(market.enterGate).canAdmit(address(this), factory)),
                     IncorrectEnterGate()
                 );
             }

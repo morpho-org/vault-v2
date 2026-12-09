@@ -159,6 +159,7 @@ Midnight calls the gate at `Market.enterGate`. That gate can call a subgate to c
 This is a Midnight enter gate, not a Vault V2 gate.
 One gate can be the enterGate of multiple markets.
 For ordinary permission checks, the gate calls its `subGate` with the account.
+A side can be made open at deployment, letting any account enter on that side (forever).
 During `forceDeallocate`, a Midnight adapter from a registered factory can temporarily admit a shareholder of its parent vault to receive credit without subgate approval.
 The adapter sells through its own offer and is the buyer callback of that sale: it clears the admission in that callback, before Midnight transfers the loan token, so neither the buyer nor the token can reuse it.
 `IKRCompatibleEnterGateFactory` deploys `IKRCompatibleEnterGate` contracts.
@@ -173,5 +174,4 @@ Each side (credit, debt) has one whitelist for all markets: only whitelisted acc
 Each side has its own role setter, who grants or revokes the whitelister role on that side.
 Whitelisters edit the lists directly with `setIsWhitelisted` or allow to edit the list by EIP-712 signatures used by `setIsWhitelistedWithSig`.
 `setIsWhitelistedWithSig` accepts a stale nonce when the account is already set to the signed value. The signature must still be unexpired and from a current whitelister.
-A side can be made open at deployment, letting any account enter on that side (forever).
 `WhitelistEnterSubGateFactory` deploys `WhitelistEnterSubGate` contracts.

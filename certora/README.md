@@ -99,6 +99,7 @@ Shares and assets move only through permitted paths and by the exact requested a
 
 - [`Gates.spec`](specs/Gates.spec) checks that a user who cannot receive shares never gains them and a user who cannot send shares never loses them.
   For asset transfers initiated by the vault, balances cannot increase or decrease contrary to the receive-assets or send-assets gate; adapter-initiated transfers are outside this property.
+- [`IKRCompatibleEnterGate.spec`](specs/IKRCompatibleEnterGate.spec) checks that `admit` succeeds if and only if `canAdmit` is true, and that once `canAdmit` is true it stays true, assuming adapter factories' `isCreated` does not change or revert.
 - [`TokensNoAdapter.spec`](specs/TokensNoAdapter.spec) checks exact sender, receiver, and vault asset-balance changes on deposit and withdrawal when no liquidity adapter is configured.
 - [`TokensMorphoMarketV1AdapterV2.spec`](specs/TokensMorphoMarketV1AdapterV2.spec) checks the same flows through a Morpho Blue liquidity adapter.
   Deposits move assets from the sender into Morpho without leaving balances on the vault or adapter; withdrawals consume idle vault assets first, then Morpho liquidity, and pay the receiver exactly.
