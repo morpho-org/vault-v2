@@ -30,7 +30,6 @@ import {
 ///
 /// BURN SHARES
 /// @dev When submitting burnShares, it's recommended to put the caps of the market to zero to avoid losing more.
-/// @dev Burning shares takes time, so reactive depositors might be able to exit before the share price reduction.
 /// @dev It is possible to burn the shares of a market whose IRM reverts.
 /// @dev Burnt shares are lost forever.
 contract MorphoMarketV1AdapterV2 is IMorphoMarketV1AdapterV2 {
