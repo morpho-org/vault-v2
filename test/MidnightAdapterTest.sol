@@ -4713,7 +4713,7 @@ contract MidnightAdapterTest is Test {
 
         Offer memory offer = makeExternalOffer(market, false, 1e18, MAX_TICK);
         vm.prank(signerAllocator);
-        vm.expectRevert(IMidnightAdapterBase.SelfFundedBuy.selector);
+        vm.expectRevert(IMidnightAdapterBase.SameMarketFunding.selector);
         adapter.take(offer, "", offer.maxUnits, abi.encode(address(adapter), abi.encode(market)));
     }
 
@@ -4727,7 +4727,7 @@ contract MidnightAdapterTest is Test {
         offer.group = bytes32("same market purchase");
         offer.callbackData = abi.encode(address(adapter), abi.encode(initial.market));
         midnight.supplyCollateral(offer.market, 0, offer.maxUnits, taker);
-        vm.expectRevert(IMidnightAdapterBase.SelfFundedBuy.selector);
+        vm.expectRevert(IMidnightAdapterBase.SameMarketFunding.selector);
         directTake(offer);
     }
 

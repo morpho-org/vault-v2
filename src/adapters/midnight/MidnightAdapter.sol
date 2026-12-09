@@ -580,7 +580,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
             (address fundingAdapter, bytes memory fundingData) = abi.decode(data, (address, bytes));
             if (fundingAdapter == address(this)) {
                 Market memory fundingMarket = abi.decode(fundingData, (Market));
-                require(IdLib.toId(fundingMarket) != id, SelfFundedBuy());
+                require(IdLib.toId(fundingMarket) != id, SameMarketFunding());
                 (bytes32[] memory _ids, int256 change) = withdrawToVault(fundingMarket, buyerAssets);
                 IVaultV2(parentVault).deallocate(address(this), abi.encode(_ids, change), buyerAssets);
             } else if (fundingAdapter != address(0)) {
