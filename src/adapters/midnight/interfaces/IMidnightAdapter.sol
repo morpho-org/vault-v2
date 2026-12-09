@@ -63,7 +63,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IBuyerA
         uint256 sellerAssets,
         uint256 soldNetCredit,
         uint256 newNetCredit,
-        uint256 shortfall,
+        uint256 absorbedShortfall,
         uint256 newShortfallAllowance
     );
     event ReduceRate(bytes32 indexed marketId, uint256 newRate);
@@ -85,7 +85,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IBuyerA
     error UnauthorizedBuy();
     error BuyPostMaturity();
     error BuyTtmTooHigh();
-    error SelfFundedBuy();
+    error SameMarketFunding();
     error IncorrectCallbackAddress();
     error IncorrectEnterGate();
     error IncorrectMaker();
@@ -110,7 +110,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IBuyerA
     error SellInProgress();
     error ForceSellPriceTooLow();
     error NetSellRateTooHigh();
-    error SubRatifierFailed();
+    error SubRatifierNotSet();
     error TakerHasNoShares();
     error TimelockNotDecreasing();
     error TimelockNotExpired();

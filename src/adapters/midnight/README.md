@@ -69,7 +69,7 @@ An active market is a market where the adapter stores non-zero net credit.
 The adapter tracks at most 250 active markets.
 
 `realAssets` returns the total amortized net credit across active markets.
-For each market, the adapter amortizes net credit using `netRate`, a simple interest rate, over the time left before maturity (`ttm`):
+For each market, the adapter amortizes net credit using `netRate`, a simple interest rate (WAD-scaled, per second), over the time left before maturity (`ttm`, in seconds):
 
 ```
 assets = floor(netCredit / (1 + netRate * ttm))
@@ -91,7 +91,7 @@ Bad debt reduces `realAssets` immediately without changing the `netRate` of the 
 
 ### Funding
 
-Buys can use the idle assets of the vault or assets deallocated from another adapter.
+Buys can use the idle assets of the vault, assets deallocated from another adapter, or withdrawable liquidity from another market on the same Midnight adapter.
 On buys, the callback data of the trade selects the funding source, and allocators control it (as part of the take function arguments, or of the offer callback data).
 Allocators and sentinels can withdraw assets from a Midnight market of the adapter.
 
@@ -104,7 +104,7 @@ Vault allocators choose which sub-ratifiers can approve offers made by the adapt
 Two sub-ratifiers are available:
 
 - [MidnightAdapterPriceRatifierV1](./ratifiers/MidnightAdapterPriceRatifierV1.sol): For offers at fixed prices.
-- [MidnightAdapterRateRatifierV1](./ratifiers/MidnightAdapterRateRatifierV1.sol): For buy offers with a minimum rate and sell offers with a maximum rate.
+- [MidnightAdapterRateRatifierV1](./ratifiers/MidnightAdapterRateRatifierV1.sol): For buy offers with a minimum rate and sell offers with a maximum rate (not net rate).
 
 In both contracts, vault allocators can approve offers and cancel offers.
 Vault sentinels can only cancel offers.
@@ -114,8 +114,8 @@ Vault sentinels can only cancel offers.
 These constraints are intended for operational quality of life, not to provide guarantees to depositors.
 The curator can constrain allocator trades through these settings:
 
-- **`minNetBuyRate`**: Minimum simple net interest rate on each buy.
-- **`maxNetSellRate`**: Maximum simple net interest rate on sales, except in [force-sellable markets](#force-sellable-markets).
+- **`minNetBuyRate`**: Minimum simple net interest rate on each buy (WAD-scaled, per second).
+- **`maxNetSellRate`**: Maximum simple net interest rate on sales (WAD-scaled, per second), except in [force-sellable markets](#force-sellable-markets).
 - **`shortfallAllowance`**: Total shortfall allowed from sales, in asset units. It is consumed at every sale below amortized value, unless the market is [force-sellable](#force-sellable-markets).
 - **`minForceSellPrice`**: Minimum assets received per unit of sold net credit, set per market and used only for [force-sellable markets](#force-sellable-markets).
 
@@ -147,7 +147,7 @@ The `skimRecipient` can call `skim` to collect any token held by the adapter, in
 
 The adapter reads roles directly from its `parentVault`:
 
-- **Curator**: Configures `maxTtm`, operational constraints (with timelocks when relaxing them), force-sellable markets, `skimRecipient`, and timelocks. Can submit market removals and revoke pending changes.
+- **Curator**: Configures `maxTtm`, operational constraints, force-sellable markets, `skimRecipient`, and timelocks. Can submit market removals and revoke pending changes.
 - **Allocators**: Trade, withdraw repaid assets, manage sub-ratifiers, approve offers, and cancel offer approvals.
 - **Sentinels**: Withdraw repaid assets, revoke pending changes, decrease `maxTtm`, and unset `forceSellable`. Can disable sub-ratifiers and cancel offer approvals.
 
