@@ -22,7 +22,7 @@ The shareholder can then withdraw from the vault to complete the in-kind redempt
 ### Enter gates
 
 The adapter can be configured with an `enterGateFactory`, such as [IKRCompatibleEnterGateFactory](./gates/IKRCompatibleEnterGateFactory.sol).
-When `enterGateFactory` is set, the adapter can only enter markets that allow in-kind redemptions (i.e. without gate or with an enter gate deployed by `enterGateFactory` that ensures IKR can be done).
+When `enterGateFactory` is `IKRCompatibleEnterGateFactory`, the adapter can only enter markets that allow in-kind redemptions (i.e. without gate or with an enter gate deployed by `enterGateFactory` that ensures IKR can be done).
 If `admitEnabled` (fixed at deployment) is set to true and the adapter factory is in the gate's `admitterFactory` mapping, the adapter can then temporarily allow the shareholder to receive credit during `forceDeallocate`, even if the sub-gate would reject them, effectively ensuring that IKR can be done.
 With `admitEnabled = false`, adapters with `enterGateFactory` set cannot enter markets that use this gate.
 `IKRCompatibleEnterGate` uses an arbitrary separate contract, called the sub-gate, to check who can normally receive credit.
@@ -161,6 +161,7 @@ One gate can be the enterGate of multiple markets.
 For ordinary permission checks, the gate calls its `subGate` with the account.
 During `forceDeallocate`, a Midnight adapter from a registered factory can temporarily admit a shareholder of its parent vault to receive credit without subgate approval.
 The adapter sells through its own offer and is the buyer callback of that sale: it clears the admission in that callback, before Midnight transfers the loan token, so neither the buyer nor the token can reuse it.
+`IKRCompatibleEnterGate` needs a credit-side `roleSetter` on its subgate to add adapter factories, even when the credit side is open.
 `IKRCompatibleEnterGateFactory` deploys `IKRCompatibleEnterGate` contracts.
 
 ### `WhitelistEnterSubGate`
