@@ -119,7 +119,7 @@ contract MidnightAdapterGasTest is BaseTest {
     uint256 internal oneToken;
     uint256 internal initialAssets;
     uint256 internal soldCollateralIndex;
-    uint256 internal soldUnits;
+    uint256 internal soldAssets;
     uint256 internal claimableSettlementFeeBefore;
     uint256 internal continuousFeeCreditBefore;
     uint256 internal delegatedAllowance;
@@ -259,19 +259,18 @@ contract MidnightAdapterGasTest is BaseTest {
 
         (uint128 currentCredit, uint128 pendingFee,) =
             midnight.updatePositionView(soldMarket, soldMarketId, address(adapter));
-        assertGt(uint256(currentCredit) - pendingFee, 0, "sold market credit");
-        soldUnits = currentCredit;
-        assertGt(soldUnits, 0, "sold units");
-        deal(address(underlyingToken), address(morpho), soldUnits);
+        soldAssets = uint256(currentCredit) - pendingFee;
+        assertGt(soldAssets, 0, "sold market credit");
+        deal(address(underlyingToken), address(morpho), soldAssets);
 
         // The exiter takes the credit and pays the settlement fee out of its own balance.
-        deal(address(underlyingToken), address(exiter), soldUnits);
+        deal(address(underlyingToken), address(exiter), currentCredit);
         vm.prank(address(exiter));
         midnight.setIsAuthorized(address(adapter), true, address(exiter));
 
         claimableSettlementFeeBefore = midnight.claimableSettlementFee(address(underlyingToken));
         continuousFeeCreditBefore = midnight.continuousFeeCredit(soldMarketId);
-        forceDeallocateData = abi.encode(soldMarket, address(exiter));
+        forceDeallocateData = abi.encode(soldMarket, address(exiter), uint256(currentCredit));
 
         assertEq(vault.forceDeallocatePenalty(address(adapter)), MAX_FORCE_DEALLOCATE_PENALTY);
         assertNotEq(performanceFeeRecipient, managementFeeRecipient, "fee recipients");
@@ -282,7 +281,7 @@ contract MidnightAdapterGasTest is BaseTest {
         assertNotEq(address(exiter), onBehalf, "exiter");
         assertGt(onBehalfSharesBefore, 0, "onBehalf shares");
         assertEq(vault.allowance(onBehalf, address(exiter)), delegatedAllowance, "delegated allowance");
-        assertEq(underlyingToken.balanceOf(address(morpho)), soldUnits, "Morpho Blue flash loan balance");
+        assertEq(underlyingToken.balanceOf(address(morpho)), soldAssets, "Morpho Blue flash loan balance");
         vm.resumeGasMetering();
     }
 
@@ -291,21 +290,21 @@ contract MidnightAdapterGasTest is BaseTest {
     function testForceDeallocateGasWorstCase() public {
         bytes memory callData = abi.encodeCall(
             FlashLoanForceDeallocator.forceDeallocate,
-            (vault, address(adapter), forceDeallocateData, soldUnits, onBehalf)
+            (vault, address(adapter), forceDeallocateData, soldAssets, onBehalf)
         );
         deallocator.forceDeallocate(
             exiter,
             vault,
             address(adapter),
             forceDeallocateData,
-            soldUnits,
+            soldAssets,
             onBehalf,
             forceCaller,
             GAS_LIMIT - _intrinsicGas(callData)
         );
 
         uint256 sharesSpent = onBehalfSharesBefore - vault.balanceOf(onBehalf);
-        assertGt(sharesSpent, vault.previewWithdraw(soldUnits), "penalty shares");
+        assertGt(sharesSpent, vault.previewWithdraw(soldAssets), "penalty shares");
         assertGt(vault.balanceOf(performanceFeeRecipient), 0, "performance fee shares");
         assertGt(vault.balanceOf(managementFeeRecipient), 0, "management fee shares");
         assertGt(
@@ -314,7 +313,7 @@ contract MidnightAdapterGasTest is BaseTest {
         assertGt(midnight.continuousFeeCredit(soldMarketId), continuousFeeCreditBefore, "continuous fee");
         assertEq(adapter.marketIdsLength(), adapter.MAX_MARKETS() - 1, "sold market removed");
         assertEq(vault.allowance(onBehalf, address(exiter)), delegatedAllowance - sharesSpent, "allowance spent");
-        assertEq(underlyingToken.balanceOf(address(morpho)), soldUnits, "Morpho Blue repaid");
+        assertEq(underlyingToken.balanceOf(address(morpho)), soldAssets, "Morpho Blue repaid");
         assertEq(underlyingToken.balanceOf(address(exiter)), 0, "exiter balance");
         assertGt(midnight.credit(soldMarketId, address(exiter)), 0, "exiter credit");
         assertGt(underlyingToken.balanceOf(forceCaller), 0, "force caller received assets");

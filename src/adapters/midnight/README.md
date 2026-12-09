@@ -14,9 +14,10 @@ With a compatible [`enterGateFactory`](#enter-gates) configured, market enter ga
 ### In-kind redemptions
 
 The vault shareholder uses `forceDeallocate` on the vault to obtain credit from the adapter.
-The payment is the credit amount before pending fees plus the Midnight settlement fee.
-In-kind redemptions therefore happen at a price of one asset per unit of credit, plus fees, whatever the time to maturity.
-The vault also charges its `forceDeallocate` penalty.
+Pass `abi.encode(market, taker, units)` as adapter data and pass `forceDeallocateAssets(market, units)` as the vault's `assets` argument.
+The vault receives the sold net credit: gross units minus the seller's released pending continuous fees (rounded up), using the position after accrued fees and losses.
+The caller also pays Midnight's settlement fee on gross units, and Midnight assesses new pending continuous fees on any credit the taker receives.
+The vault charges its `forceDeallocate` penalty on the net assets.
 The shareholder can then withdraw from the vault to complete the in-kind redemption.
 
 ### Enter gates

@@ -419,8 +419,9 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         returnExactBytes(data);
     }
 
-    /// @dev Called by anyone through forceDeallocate. The adapter sells credit of the given market to the given taker at face value plus the settlement fee, paid by the sender.
-    /// @dev The sender might not get the price they expected if the settlement fee or the continuous fee was just changed. A smart-contract can be used to perform atomic price checks.
+    /// @dev For forceDeallocate, data is abi.encode(market, taker, units) and assets must equal the sold net credit.
+    /// @dev The sender pays the sold net credit plus Midnight's settlement fee on the gross units.
+    /// @dev A smart contract can check the settlement fee or the taker's continuous fee atomically.
     /// @dev Called by an allocator or sentinel through deallocate: withdraws `assets` from the given market (`abi.encode(market)`) to the vault.
     /// @dev Called by this adapter through the vault from a sell callback, a self-funded buy callback, or forceRemove: `data` is already ABI-encoded `(bytes32[] ids, int256 change)`.
     /// @dev If the market's enter gate comes from enterGateFactory, the adapter admits the taker in it during the sale.
@@ -432,7 +433,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         require(msg.sender == parentVault, NotAuthorized());
         SafeERC20Lib.forceApproveMax(asset, parentVault);
         if (selector == IVaultV2.forceDeallocate.selector) {
-            (Market memory market, address taker) = abi.decode(data, (Market, address));
+            (Market memory market, address taker, uint256 units) = abi.decode(data, (Market, address, uint256));
             require(taker == sender || IMidnight(midnight).isAuthorized(taker, sender), NotAuthorized());
             require(IVaultV2(parentVault).balanceOf(taker) > 0, TakerHasNoShares());
             require(market.loanToken == asset, LoanAssetMismatch());
@@ -457,7 +458,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                 maxAssets: type(uint128).max,
                 continuousFeeCap: type(uint256).max
             });
-            uint256 settlementFeeAssets = assets.mulDivUp(
+            uint256 settlementFeeAssets = units.mulDivUp(
                 IMidnight(midnight).settlementFee(marketId, market.maturity.zeroFloorSub(block.timestamp)), WAD
             );
             SafeERC20Lib.safeTransferFrom(asset, sender, address(this), assets + settlementFeeAssets);
@@ -469,17 +470,20 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                 IIKRCompatibleEnterGate(market.enterGate).admit(taker, factory);
                 admitting = true;
             }
+            require(assets == forceDeallocateAssets(market, units), IncorrectForceDeallocateAssets());
             inForceDeallocate = true;
             // Skip onSell since we are already in a deallocate call.
             // Use onBuy to unadmit the buyer before Midnight transfers the loan token.
             // forge-lint: disable-next-item(reentrancy-no-eth) during forceDeallocate, onBuy clears transient state, calls unadmit if the taker was admitted, and refreshes the Midnight allowance.
-            IMidnight(midnight).take(offer, hex"", assets, taker, address(0), address(this), hex"");
+            (uint256 buyerAssets,) =
+                IMidnight(midnight).take(offer, hex"", units, taker, address(0), address(this), hex"");
+            require(buyerAssets == settlementFeeAssets, IncorrectSettlementFee());
 
             uint128 newNetCredit = currentNetCredit(marketId);
             uint256 oldNetCredit = _marketData.netCredit;
             _marketData.netCredit = newNetCredit;
             if (newNetCredit == 0 && oldNetCredit > 0) removeMarket(marketId);
-            emit ForceDeallocate(marketId, assets, newNetCredit);
+            emit ForceDeallocate(marketId, units, assets, settlementFeeAssets, newNetCredit);
             // forge-lint: disable-next-item(unsafe-typecast) both net credit values fit in uint128.
             return (ids(market), int256(uint256(newNetCredit)) - int256(oldNetCredit));
         } else if (sender != address(this)) {
@@ -487,6 +491,15 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         } else {
             returnExactBytes(data);
         }
+    }
+
+    function forceDeallocateAssets(Market memory market, uint256 units) public view returns (uint256 assets) {
+        (uint128 credit, uint128 pendingFee,) =
+            IMidnight(midnight).updatePositionView(market, IdLib.toId(market), address(this));
+        if (units == 0) return 0;
+        require(units <= credit, IMidnight.MakerCreditOrDebtIncreased());
+        assets = units - units.mulDivUp(pendingFee, credit);
+        require(assets != 0, ZeroNetCredit());
     }
 
     /* MIDNIGHT CALLBACKS */

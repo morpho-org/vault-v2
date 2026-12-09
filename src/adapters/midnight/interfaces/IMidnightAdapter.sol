@@ -53,7 +53,9 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     event Skim(address indexed token, uint256 assets);
     event Take(address indexed sender);
     event WithdrawToVault(bytes32 indexed marketId, uint256 withdrawnAssets, uint256 newNetCredit);
-    event ForceDeallocate(bytes32 indexed marketId, uint256 assets, uint256 newNetCredit);
+    event ForceDeallocate(
+        bytes32 indexed marketId, uint256 units, uint256 assets, uint256 settlementFeeAssets, uint256 newNetCredit
+    );
     event ForceRemove(bytes32 indexed marketId, uint256 netCredit);
     event Buy(
         bytes32 indexed marketId, uint256 buyerAssets, uint256 boughtNetCredit, uint256 newNetCredit, uint256 newNetRate
@@ -116,6 +118,9 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     error TimelockNotIncreasing();
     error TooManyMarkets();
     error ForceRemoved();
+    error IncorrectForceDeallocateAssets();
+    error IncorrectSettlementFee();
+    error ZeroNetCredit();
 
     /* FUNCTIONS */
 
@@ -167,6 +172,8 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IRatifi
     function durationsLength() external view returns (uint256);
     function durationAllocations(uint256 length) external view returns (uint256[] memory);
     function forceRemove(bytes32 marketId) external;
+    /// @dev Returns the cash proceeds for selling gross units, excluding Midnight's settlement fee.
+    function forceDeallocateAssets(Market memory market, uint256 units) external view returns (uint256 assets);
     function take(Offer memory offer, bytes calldata ratifierData, uint256 units, bytes calldata takerCallbackData)
         external
         returns (uint256 buyerAssets, uint256 sellerAssets);

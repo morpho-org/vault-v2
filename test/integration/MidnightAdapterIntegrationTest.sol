@@ -326,7 +326,7 @@ contract MidnightAdapterIntegrationTest is BaseTest {
         vm.startPrank(depositor);
         SafeERC20Lib.safeApprove(address(underlyingToken), address(adapter), units);
         midnight.setIsAuthorized(address(adapter), true, depositor);
-        vault.forceDeallocate(address(adapter), abi.encode(market, depositor), units, depositor);
+        vault.forceDeallocate(address(adapter), abi.encode(market, depositor, units), units, depositor);
         vault.withdraw(units, depositor, depositor);
         vm.stopPrank();
     }
@@ -408,6 +408,10 @@ contract MidnightAdapterIntegrationTest is BaseTest {
         setterRatifier.setIsRootRatified(borrower, root, true);
         vm.stopPrank();
 
+        vm.startPrank(owner);
+        midnight.setFeeSetter(owner);
+        midnight.setMarketContinuousFee(midnight.touchMarket(market), 300_000_000);
+        vm.stopPrank();
         vm.prank(allocator);
         gatedAdapter.take(borrowerOffer, ratifierData, units, abi.encode(address(0), ""));
 
@@ -424,7 +428,9 @@ contract MidnightAdapterIntegrationTest is BaseTest {
         deal(address(underlyingToken), depositor, settlementFeeAssets);
 
         // Midnight provides the flashloan. The depositor funds only the settlement fee.
-        deal(address(underlyingToken), address(midnight), units);
+        uint256 assets = gatedAdapter.forceDeallocateAssets(market, units);
+        assertLt(assets, units, "flashloan funds net credit");
+        deal(address(underlyingToken), address(midnight), assets);
         MidnightAdapterExitRouter router = new MidnightAdapterExitRouter(address(gatedAdapter));
 
         vm.startPrank(depositor);
@@ -487,10 +493,11 @@ contract MidnightAdapterExitRouter is IFlashLoanCallback {
     }
 
     /// @dev The caller must authorize this router and the adapter on Midnight.
-    function exit(Market memory market, uint256 assets) external {
+    function exit(Market memory market, uint256 units) external {
+        uint256 assets = IMidnightAdapter(adapter).forceDeallocateAssets(market, units);
         uint256 settlementFee = IMidnight(midnight)
             .settlementFee(IdLib.toId(market), MathLib.zeroFloorSub(market.maturity, block.timestamp));
-        uint256 settlementFeeAssets = MathLib.mulDivUp(assets, settlementFee, WAD);
+        uint256 settlementFeeAssets = MathLib.mulDivUp(units, settlementFee, WAD);
         if (settlementFeeAssets > 0) {
             SafeERC20Lib.safeTransferFrom(asset, msg.sender, address(this), settlementFeeAssets);
         }
@@ -499,7 +506,7 @@ contract MidnightAdapterExitRouter is IFlashLoanCallback {
         uint256[] memory amounts = new uint256[](1);
         amounts[0] = assets;
         IMidnight(midnight)
-            .flashLoan(tokens, amounts, address(this), abi.encode(market, msg.sender, settlementFeeAssets));
+            .flashLoan(tokens, amounts, address(this), abi.encode(market, msg.sender, units, settlementFeeAssets));
     }
 
     function onFlashLoan(address caller, address[] memory, uint256[] memory assets, bytes memory data)
@@ -507,10 +514,10 @@ contract MidnightAdapterExitRouter is IFlashLoanCallback {
         returns (bytes32)
     {
         require(msg.sender == midnight && caller == address(this), Unauthorized());
-        (Market memory market, address taker, uint256 settlementFeeAssets) =
-            abi.decode(data, (Market, address, uint256));
+        (Market memory market, address taker, uint256 units, uint256 settlementFeeAssets) =
+            abi.decode(data, (Market, address, uint256, uint256));
         SafeERC20Lib.safeApprove(asset, adapter, assets[0] + settlementFeeAssets);
-        IVaultV2(parentVault).forceDeallocate(adapter, abi.encode(market, taker), assets[0], taker);
+        IVaultV2(parentVault).forceDeallocate(adapter, abi.encode(market, taker, units), assets[0], taker);
         // The taker keeps the credit. The vault withdrawal repays the flashloan.
         IVaultV2(parentVault).withdraw(assets[0], address(this), taker);
         SafeERC20Lib.safeApprove(asset, midnight, assets[0]);
