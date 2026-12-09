@@ -12,13 +12,19 @@ interface IIKRCompatibleEnterGateFactory is IEnterGateFactory {
         address indexed ikrCompatibleEnterGate,
         address indexed subGate,
         bool admitEnabled,
+        bool creditOpen,
+        bool debtOpen,
         bytes32 preSalt
     );
 
     /* FUNCTIONS */
 
     // forge-lint: disable-next-line(mixed-case-function) IKR is an acronym.
-    function createIKRCompatibleEnterGate(address subGate, bool admitEnabled, bytes32 preSalt)
-        external
-        returns (address);
+    function createIKRCompatibleEnterGate(
+        address subGate,
+        bool admitEnabled,
+        bool creditOpen,
+        bool debtOpen,
+        bytes32 preSalt
+    ) external returns (address);
 }

@@ -4260,10 +4260,13 @@ contract MidnightAdapterTest is Test {
         assertEq(loanToken.balanceOf(address(realVault)), 9e18);
     }
 
-    function testEnterGateRequiresEnabledAdmissionAndRegisteredFactory(bool enabled, bool adapterIsMaker) public {
+    function testEnterGateRequiresEnabledAdmissionAndRegisteredFactory(bool enabled, bool debtOpen, bool adapterIsMaker)
+        public
+    {
         (IKRCompatibleEnterGateFactory gateFactory, IWhitelistEnterSubGate gate) = setUpEnterGateRealVault(true);
-        IKRCompatibleEnterGate wrapper =
-            IKRCompatibleEnterGate(gateFactory.createIKRCompatibleEnterGate(address(gate), enabled, bytes32(0)));
+        IKRCompatibleEnterGate wrapper = IKRCompatibleEnterGate(
+            gateFactory.createIKRCompatibleEnterGate(address(gate), enabled, false, debtOpen, bytes32(0))
+        );
         if (!enabled) wrapper.addAdmitterFactory(address(factory));
         gate.setIsWhitelisted(true, address(adapter), true);
         gate.setIsWhitelisted(false, taker, true);
@@ -4272,6 +4275,54 @@ contract MidnightAdapterTest is Test {
 
         assertTrue(gateFactory.isCreated(address(wrapper)));
         assertEq(wrapper.admitterFactory(address(factory)), !enabled);
+        vm.expectRevert(IMidnightAdapterBase.IncorrectEnterGate.selector);
+        takeEnterGateOffer(offer, adapterIsMaker);
+    }
+
+    function testEnterGateCreditOpenDoesNotRequireFactoryRegistration(bool debtOpen, bool adapterIsMaker) public {
+        (IKRCompatibleEnterGateFactory gateFactory, IWhitelistEnterSubGate gate) = setUpEnterGateRealVault(true);
+        IKRCompatibleEnterGate wrapper = IKRCompatibleEnterGate(
+            gateFactory.createIKRCompatibleEnterGate(address(gate), true, true, debtOpen, bytes32(0))
+        );
+        if (!debtOpen) {
+            gate.setIsWhitelisted(false, taker, true);
+            gate.setIsWhitelisted(false, makeAddr("externalSeller"), true);
+        }
+        Offer memory offer = makeEnterGateBuyOffer(address(wrapper), adapterIsMaker);
+
+        assertFalse(wrapper.admitterFactory(address(factory)));
+        assertFalse(gate.isWhitelisted(true, address(adapter)));
+        assertTrue(wrapper.creditOpen());
+        takeEnterGateOffer(offer, adapterIsMaker);
+
+        assertEq(adapter.marketData(_marketId(offer.market)).netCredit, 1e18);
+        assertEq(realVault.allocation(adapter.adapterId()), 1e18);
+
+        address buyer = makeForceDeallocateBuyer(adapter);
+        realVault.transfer(buyer, 1);
+        vm.expectCall(address(wrapper), abi.encodeCall(IKRCompatibleEnterGate.admit, (buyer, address(factory))), 0);
+        vm.expectCall(address(wrapper), abi.encodeCall(IKRCompatibleEnterGate.unadmit, ()), 0);
+        realVault.forceDeallocate(address(adapter), abi.encode(offer.market, buyer), 0.5e18, address(this));
+
+        assertFalse(adapter.admitting());
+        assertEq(midnight.credit(_marketId(offer.market), buyer), 0.5e18);
+        assertEq(adapter.marketData(_marketId(offer.market)).netCredit, 0.5e18);
+    }
+
+    function testEnterGateCreditOpenStillEnforcesDebtSubGate(bool adapterIsMaker) public {
+        (IKRCompatibleEnterGateFactory gateFactory, IWhitelistEnterSubGate gate) = setUpEnterGateRealVault(true);
+        address wrapper = gateFactory.createIKRCompatibleEnterGate(address(gate), true, true, false, bytes32(0));
+        Offer memory offer = makeEnterGateBuyOffer(wrapper, adapterIsMaker);
+
+        vm.expectRevert(IMidnight.SellerGatedFromIncreasingDebt.selector);
+        takeEnterGateOffer(offer, adapterIsMaker);
+    }
+
+    function testEnterGateCreditOpenUnregisteredGateRejected(bool adapterIsMaker) public {
+        (, IWhitelistEnterSubGate gate) = setUpEnterGateRealVault(true);
+        address wrapper = address(new IKRCompatibleEnterGate(address(gate), true, true, true));
+        Offer memory offer = makeEnterGateBuyOffer(wrapper, adapterIsMaker);
+
         vm.expectRevert(IMidnightAdapterBase.IncorrectEnterGate.selector);
         takeEnterGateOffer(offer, adapterIsMaker);
     }
@@ -4334,8 +4385,7 @@ contract MidnightAdapterTest is Test {
         if (!sharedSubGate) {
             otherGate = IWhitelistEnterSubGate(
                 deployCode(
-                    "WhitelistEnterSubGate.sol:WhitelistEnterSubGate:default",
-                    abi.encode(address(this), address(this), false, false)
+                    "WhitelistEnterSubGate.sol:WhitelistEnterSubGate:default", abi.encode(address(this), address(this))
                 )
             );
             otherGate.setIsWhitelister(true, address(this), true);
@@ -4376,7 +4426,8 @@ contract MidnightAdapterTest is Test {
 
     function testEnterGateUnregisteredGate(bool adapterIsMaker, bool wrap) public {
         (, IWhitelistEnterSubGate gate) = setUpEnterGateRealVault(true);
-        address marketGate = wrap ? address(new IKRCompatibleEnterGate(address(gate), true)) : address(gate);
+        address marketGate =
+            wrap ? address(new IKRCompatibleEnterGate(address(gate), true, false, false)) : address(gate);
         Offer memory offer = makeEnterGateBuyOffer(marketGate, adapterIsMaker);
         gate.setIsWhitelisted(true, address(adapter), true);
         gate.setIsWhitelisted(false, taker, true);
@@ -4541,10 +4592,9 @@ contract MidnightAdapterTest is Test {
         take(boughtOffer);
 
         address attacker = makeAddr("attacker");
-        address attackerSubGate = deployCode(
-            "WhitelistEnterSubGate.sol:WhitelistEnterSubGate:default", abi.encode(attacker, attacker, false, true)
-        );
-        address attackerGate = gateFactory.createIKRCompatibleEnterGate(attackerSubGate, true, bytes32(0));
+        address attackerSubGate =
+            deployCode("WhitelistEnterSubGate.sol:WhitelistEnterSubGate:default", abi.encode(attacker, attacker));
+        address attackerGate = gateFactory.createIKRCompatibleEnterGate(attackerSubGate, true, false, true, bytes32(0));
         vm.prank(attacker);
         IKRCompatibleEnterGate(attackerGate).addAdmitterFactory(address(factory));
         Market memory attackerMarket = makeBuyOffer(7 days, 1e18, MAX_TICK).market;
@@ -6271,8 +6321,7 @@ contract MidnightAdapterTest is Test {
         setUpRealVault();
         gate = IWhitelistEnterSubGate(
             deployCode(
-                "WhitelistEnterSubGate.sol:WhitelistEnterSubGate:default",
-                abi.encode(address(this), address(this), false, false)
+                "WhitelistEnterSubGate.sol:WhitelistEnterSubGate:default", abi.encode(address(this), address(this))
             )
         );
         gate.setIsWhitelister(true, address(this), true);
@@ -6304,7 +6353,7 @@ contract MidnightAdapterTest is Test {
         returns (address)
     {
         address wrapper = gateFactory.createIKRCompatibleEnterGate(
-            address(gate), true, bytes32(uint256(vm.getNonce(address(gateFactory))))
+            address(gate), true, false, false, bytes32(uint256(vm.getNonce(address(gateFactory))))
         );
         vm.prank(IKRCompatibleEnterGate(wrapper).roleSetter());
         IKRCompatibleEnterGate(wrapper).addAdmitterFactory(address(factory));

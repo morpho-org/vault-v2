@@ -80,7 +80,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 ///
 /// ENTER GATE
 /// @dev When configured with an enter gate factory, the adapter can temporarily allow buyers to increase their credit in its registered gates by calling `admit`, and it clears that admission from its own buyer callback, before Midnight transfers the loan token.
-/// @dev With enterGateFactory set, the adapter can only enter gated markets whose gate was created by enterGateFactory, has admission enabled and lists the adapter's factory in admitterFactory.
+/// @dev With enterGateFactory set, the adapter can only enter gated markets whose gate was created by enterGateFactory and either has creditOpen set to true, or has admission enabled and lists the adapter's factory in admitterFactory.
 /// @dev enterGateFactory must either be address(0), in which case the adapter accepts all enter gates, or IKRCompatibleEnterGateFactory, in which case the adapter may only enter gated markets that allow in-kind redemptions.
 ///
 /// TIMELOCKS
@@ -443,7 +443,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     /// @dev The sender might not get the price they expected if the settlement fee or the continuous fee was just changed. A smart-contract can be used to perform atomic price checks.
     /// @dev Called by an allocator or sentinel through deallocate: withdraws `assets` from the given market (`abi.encode(market)`) to the vault.
     /// @dev Called by this adapter through the vault from a sell callback, a self-funded buy callback, or forceRemove: `data` is already ABI-encoded `(bytes32[] ids, int256 change)`.
-    /// @dev If the market's enter gate comes from enterGateFactory, the adapter admits the taker in it during the sale.
+    /// @dev If the market's enter gate comes from enterGateFactory and creditOpen is false, the adapter admits the taker in it during the sale.
     /// @dev Returns the market's ids and the change in the adapter's net credit in this market.
     function deallocate(bytes calldata data, uint256 assets, bytes4 selector, address sender)
         external
@@ -484,6 +484,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
             if (
                 market.enterGate != address(0) && enterGateFactory != address(0)
                     && IEnterGateFactory(enterGateFactory).isCreated(market.enterGate)
+                    && !IIKRCompatibleEnterGate(market.enterGate).creditOpen()
             ) {
                 // forge-lint: disable-next-item(reentrancy-no-eth) admit must not reenter.
                 IIKRCompatibleEnterGate(market.enterGate).admit(taker, factory);
@@ -591,8 +592,9 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                 require(
                     market.enterGate == address(0) || enterGateFactory == address(0)
                         || (IEnterGateFactory(enterGateFactory).isCreated(market.enterGate)
-                            && IIKRCompatibleEnterGate(market.enterGate).admitEnabled()
-                            && IIKRCompatibleEnterGate(market.enterGate).admitterFactory(factory)),
+                            && (IIKRCompatibleEnterGate(market.enterGate).creditOpen()
+                                || (IIKRCompatibleEnterGate(market.enterGate).admitEnabled()
+                                    && IIKRCompatibleEnterGate(market.enterGate).admitterFactory(factory)))),
                     IncorrectEnterGate()
                 );
             }

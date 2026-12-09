@@ -346,10 +346,10 @@ contract MidnightAdapterIntegrationTest is BaseTest {
         IWhitelistEnterSubGateFactory subGateFactory =
             IWhitelistEnterSubGateFactory(deployCode("WhitelistEnterSubGateFactory.sol:WhitelistEnterSubGateFactory"));
         IWhitelistEnterSubGate subGate =
-            IWhitelistEnterSubGate(subGateFactory.createWhitelistEnterSubGate(owner, owner, false, false, bytes32(0)));
+            IWhitelistEnterSubGate(subGateFactory.createWhitelistEnterSubGate(owner, owner, bytes32(0)));
         Market memory market = _market(7 days);
         market.enterGate = IIKRCompatibleEnterGateFactory(enterGateFactory)
-            .createIKRCompatibleEnterGate(address(subGate), true, bytes32(0));
+            .createIKRCompatibleEnterGate(address(subGate), true, false, false, bytes32(0));
         bytes32 marketId = IdLib.toId(market);
 
         vm.startPrank(owner);
