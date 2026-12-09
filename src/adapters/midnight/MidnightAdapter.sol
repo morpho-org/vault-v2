@@ -507,7 +507,6 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         return IRatifier(subRatifier).isRatified(offer, subRatifierData, taker);
     }
 
-
     /// @dev Can revert on extremely high rates.
     function onBuy(
         bytes32 id,
