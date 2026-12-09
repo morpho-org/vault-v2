@@ -24,7 +24,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev Tokens with an expensive smallest unit (e.g. WBTC, cbBTC, 2-decimal stablecoins) are not supported: rounding and 0-asset buys can accrue significant interest too early.
 /// @dev Losses are immediately accounted in realAssets() minus a discount applied to the remaining interest to be earned, in proportion to the relative sizes of the loss and the adapter's position in the market hit by the loss.
 /// @dev Markets with a zero loss factor use stored net credit; otherwise realAssets reads it from Midnight.
-/// @dev realAssets may revert while the adapter is under a Midnight liquidation lock.
+/// @dev realAssets may revert while the adapter is selling.
 ///
 /// ROLES
 /// @dev The adapter must have the allocator role in its parent vault to buy.
