@@ -103,6 +103,7 @@ contract IKRCompatibleEnterGateTest is Test {
         assertFalse(wrapper.canIncreaseCredit(depositor));
         vm.prank(adapter);
         wrapper.admit(depositor, address(adapterFactory));
+        assertEq(wrapper.admitted(), depositor);
         assertTrue(wrapper.canIncreaseCredit(depositor));
         assertFalse(wrapper.canIncreaseCredit(recipient));
     }
@@ -154,6 +155,7 @@ contract IKRCompatibleEnterGateTest is Test {
         wrapper.admit(depositor, address(adapterFactory));
         vm.prank(caller);
         wrapper.unadmit();
+        assertEq(wrapper.admitted(), address(0));
         assertFalse(wrapper.canIncreaseCredit(depositor));
     }
 

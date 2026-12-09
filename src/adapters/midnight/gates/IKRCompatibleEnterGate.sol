@@ -21,7 +21,7 @@ contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
 
     mapping(address account => bool) public admitterFactory;
 
-    address transient admitted;
+    address public transient admitted;
 
     constructor(address _subGate, bool _admitEnabled, bool _creditOpen, bool _debtOpen) {
         require(!_creditOpen || _admitEnabled, AdmitDisabledWithCreditOpen());
