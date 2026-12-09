@@ -102,7 +102,7 @@ Vault allocators choose which sub-ratifiers can approve offers made by the adapt
 Two sub-ratifiers are available:
 
 - [MidnightAdapterPriceRatifierV1](./ratifiers/MidnightAdapterPriceRatifierV1.sol): For offers at fixed prices.
-- [MidnightAdapterRateRatifierV1](./ratifiers/MidnightAdapterRateRatifierV1.sol): For buy offers with a minimum rate and sell offers with a maximum rate.
+- [MidnightAdapterRateRatifierV1](./ratifiers/MidnightAdapterRateRatifierV1.sol): For buy offers with a minimum rate and sell offers with a maximum rate (not net rate).
 
 In both contracts, vault allocators can approve offers and cancel offers.
 Vault sentinels can only cancel offers.
