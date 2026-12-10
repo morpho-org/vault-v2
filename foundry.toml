@@ -66,14 +66,9 @@ paths = "src/adapters/midnight/MidnightAdapter.sol"
 optimizer_runs = 599
 evm_version = "osaka"
 
-# The enter gate only needs osaka. It is compiled with the adapter's settings.
+# The gates only need osaka. They are compiled with the adapter's settings.
 [[profile.default.compilation_restrictions]]
-paths = "src/adapters/midnight/gates/IKRCompatibleEnterGate*.sol"
-optimizer_runs = 599
-evm_version = "osaka"
-
-[[profile.default.compilation_restrictions]]
-paths = "src/adapters/midnight/gates/WhitelistEnterSubGateFactory.sol"
+paths = "src/adapters/midnight/gates/*.sol"
 optimizer_runs = 599
 evm_version = "osaka"
 
