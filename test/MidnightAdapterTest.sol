@@ -13,14 +13,8 @@ import {OracleMock} from "../lib/morpho-blue/test/mocks/OracleMock.sol";
 import {VaultV2Mock} from "./mocks/VaultV2Mock.sol";
 import {AdapterMock} from "./mocks/AdapterMock.sol";
 import {IERC20} from "../src/interfaces/IERC20.sol";
-import {ERC4626Mock} from "./mocks/ERC4626Mock.sol";
-import {ERC4626} from "../lib/metamorpho/lib/openzeppelin-contracts/contracts/token/ERC20/extensions/ERC4626.sol";
 import {IAdapter} from "../src/interfaces/IAdapter.sol";
-import {IMorphoVaultV1AdapterFactory} from "../src/adapters/interfaces/IMorphoVaultV1AdapterFactory.sol";
 import {IBuyerAssetsBound} from "../lib/midnight/src/interfaces/ICallbacks.sol";
-import {
-    IMidnightAdapterBoundV1
-} from "../src/adapters/midnight/buyerAssetsBounds/interfaces/IMidnightAdapterBoundV1.sol";
 import {
     IMidnightAdapter,
     IMidnightAdapterBase,
@@ -205,8 +199,6 @@ contract MidnightAdapterTest is Test {
     IMidnight internal midnight;
     IMidnightAdapterFactory internal factory;
     IMidnightAdapter internal adapter;
-    IMorphoVaultV1AdapterFactory internal vaultV1AdapterFactory;
-    IMidnightAdapterBoundV1 internal boundV1;
     IMidnightAdapterPriceRatifierV1 internal priceRatifier;
     VaultV2Mock internal parentVault;
     IVaultV2 internal realVault;
@@ -255,18 +247,6 @@ contract MidnightAdapterTest is Test {
         factory = new MidnightAdapterFactory(address(midnight));
         adapter =
             IMidnightAdapter(factory.createMidnightAdapter(address(parentVault), allDurations, address(0), bytes32(0)));
-        address blueAdapterFactory = deployCode(
-            "out/MorphoMarketV1AdapterV2Factory.sol/MorphoMarketV1AdapterV2Factory.json",
-            abi.encode(address(0), address(0))
-        );
-        vaultV1AdapterFactory =
-            IMorphoVaultV1AdapterFactory(deployCode("MorphoVaultV1AdapterFactory.sol:MorphoVaultV1AdapterFactory"));
-        boundV1 = IMidnightAdapterBoundV1(
-            deployCode(
-                "MidnightAdapterBoundV1.sol:MidnightAdapterBoundV1",
-                abi.encode(blueAdapterFactory, address(vaultV1AdapterFactory))
-            )
-        );
         disableDurationCaps(adapter);
         setUpMaxTtm(type(uint32).max);
         setUpMaxMarkets(adapter, adapter.MAX_MAX_MARKETS());
@@ -5020,162 +5000,8 @@ contract MidnightAdapterTest is Test {
         directTake(offer);
     }
 
-    function testBuyerAssetsBoundIdle(uint256 idle) public {
-        idle = bound(idle, MIN_TEST_ASSETS, MAX_TEST_ASSETS - 1);
-        deal(address(loanToken), address(parentVault), idle);
-
-        Offer memory offer = makeBuyOffer(30 days, idle + 1, MAX_TICK);
-        offer.callbackData = abi.encode(address(0), bytes(""), address(boundV1));
-        midnight.supplyCollateral(offer.market, 0, offer.maxUnits, taker);
-        midnight.supplyCollateral(offer.market, 1, offer.maxUnits, taker);
-        bytes32 marketId = _marketId(offer.market);
-        assertEq(adapter.buyerAssetsBound(marketId, offer.market, address(adapter), offer.callbackData), idle, "bound");
-
-        vm.expectRevert(
-            loanTokenType == 1 ? ErrorsLib.TransferReturnedFalse.selector : ErrorsLib.TransferReverted.selector
-        );
-        take(offer);
-
-        offer.maxUnits = uint128(idle);
-        take(offer);
-        assertEq(adapter.marketData(marketId).netCredit, idle, "bought the bound");
-    }
-
-    function testBuyerAssetsBoundSelfFunded(uint256 repaid) public {
-        Offer memory initial = freshPosition(MAX_TICK);
-        uint256 credit = initial.maxUnits;
-        // Another lender, so that the withdrawable liquidity can exceed the adapter's credit.
-        Offer memory otherBuy = makeExternalOffer(initial.market, true, credit, MAX_TICK);
-        midnight.supplyCollateral(initial.market, 0, credit, taker);
-        vm.prank(taker);
-        midnight.take(otherBuy, "", otherBuy.maxUnits, taker, taker, address(0), "");
-        repaid = bound(repaid, 1, 2 * credit);
-        vm.prank(taker);
-        midnight.repay(initial.market, repaid, taker, address(0), "");
-
-        bytes memory callbackData = abi.encode(address(adapter), abi.encode(initial.market), address(boundV1));
-        uint256 expectedBound = MathLib.min(repaid, credit);
-        Offer memory next = fundedDurationOffer(6 days, expectedBound + 1);
-        next.callbackData = callbackData;
-        assertEq(
-            adapter.buyerAssetsBound(_marketId(next.market), next.market, address(adapter), callbackData),
-            expectedBound,
-            "bound"
-        );
-
-        vm.expectRevert(stdError.arithmeticError);
-        take(next);
-
-        next.maxUnits = uint128(expectedBound);
-        take(next);
-        assertEq(adapter.marketData(_marketId(next.market)).netCredit, expectedBound, "bought the bound");
-        assertEq(adapter.marketData(_marketId(initial.market)).netCredit, credit - expectedBound, "funding market");
-    }
-
-    function testBuyerAssetsBoundSelfFundedBalance(uint256 balance) public {
-        Offer memory initial = freshPosition(MAX_TICK);
-        uint256 credit = initial.maxUnits;
-        vm.prank(taker);
-        midnight.repay(initial.market, credit, taker, address(0), "");
-
-        balance = bound(balance, 1, credit - 1);
-        deal(address(loanToken), address(midnight), balance);
-
-        bytes memory callbackData = abi.encode(address(adapter), abi.encode(initial.market), address(boundV1));
-        Offer memory next = fundedDurationOffer(6 days, balance + 1);
-        next.callbackData = callbackData;
-        assertEq(
-            adapter.buyerAssetsBound(_marketId(next.market), next.market, address(adapter), callbackData),
-            balance,
-            "bound"
-        );
-
-        vm.expectRevert();
-        take(next);
-
-        next.maxUnits = uint128(balance);
-        take(next);
-        assertEq(adapter.marketData(_marketId(next.market)).netCredit, balance, "bought the bound");
-        assertEq(loanToken.balanceOf(address(midnight)), 0, "midnight balance drained");
-    }
-
-    function testBuyerAssetsBoundSameMarket() public {
-        Offer memory initial = freshPosition(MAX_TICK);
-        bytes32 marketId = _marketId(initial.market);
-        vm.prank(taker);
-        midnight.repay(initial.market, initial.maxUnits, taker, address(0), "");
-
-        bytes memory callbackData = abi.encode(address(adapter), abi.encode(initial.market), address(boundV1));
-        assertEq(adapter.buyerAssetsBound(marketId, initial.market, address(adapter), callbackData), 0, "same market");
-        assertEq(
-            adapter.buyerAssetsBound(bytes32(0), initial.market, address(adapter), callbackData),
-            initial.maxUnits,
-            "other market"
-        );
-
-        Offer memory next = makeBuyOffer(7 days, 1e18, MAX_TICK);
-        next.group = bytes32("same market");
-        next.callbackData = callbackData;
-        midnight.supplyCollateral(next.market, 0, next.maxUnits, taker);
-        vm.expectRevert(IMidnightAdapterBase.SameMarketFunding.selector);
-        take(next);
-    }
-
-    function testBuyerAssetsBoundVaultV1(uint256 allocated) public {
-        allocated = bound(allocated, MIN_TEST_ASSETS, MAX_TEST_ASSETS - 1);
-        ERC4626Mock morphoVaultV1 = new ERC4626Mock(address(loanToken));
-        address fundingAdapter =
-            vaultV1AdapterFactory.createMorphoVaultV1Adapter(address(parentVault), address(morphoVaultV1));
-        deal(address(loanToken), address(parentVault), allocated);
-        parentVault.allocate(fundingAdapter, hex"", allocated);
-
-        Offer memory offer = makeBuyOffer(30 days, allocated + 1, MAX_TICK);
-        offer.callbackData = abi.encode(fundingAdapter, hex"", address(boundV1));
-        midnight.supplyCollateral(offer.market, 0, offer.maxUnits, taker);
-        midnight.supplyCollateral(offer.market, 1, offer.maxUnits, taker);
-        bytes32 marketId = _marketId(offer.market);
-        assertEq(
-            adapter.buyerAssetsBound(marketId, offer.market, address(adapter), offer.callbackData), allocated, "bound"
-        );
-
-        vm.expectRevert(
-            abi.encodeWithSelector(
-                ERC4626.ERC4626ExceededMaxWithdraw.selector, fundingAdapter, allocated + 1, allocated
-            )
-        );
-        take(offer);
-
-        offer.maxUnits = uint128(allocated);
-        take(offer);
-        assertEq(adapter.marketData(marketId).netCredit, allocated, "bought the bound");
-        assertEq(morphoVaultV1.maxWithdraw(fundingAdapter), 0, "funding adapter");
-    }
-
-    function testBuyerAssetsBoundVaultV1DifferentFactory() public {
-        ERC4626Mock morphoVaultV1 = new ERC4626Mock(address(loanToken));
-        address fundingAdapter =
-            vaultV1AdapterFactory.createMorphoVaultV1Adapter(address(parentVault), address(morphoVaultV1));
-        address otherVaultV1Factory = deployCode("MorphoVaultV1AdapterFactory.sol:MorphoVaultV1AdapterFactory");
-        address otherFactoryBound = deployCode(
-            "MidnightAdapterBoundV1.sol:MidnightAdapterBoundV1",
-            abi.encode(boundV1.morphoMarketV1AdapterV2Factory(), otherVaultV1Factory)
-        );
-        bytes memory callbackData = abi.encode(fundingAdapter, hex"", otherFactoryBound);
-        assertEq(
-            adapter.buyerAssetsBound(bytes32(0), storedOffer.market, address(adapter), callbackData), type(uint256).max
-        );
-    }
-
     function testBuyerAssetsBoundZeroBoundContract(address fundingAdapter, bytes memory fundingData) public view {
         bytes memory callbackData = abi.encode(fundingAdapter, fundingData, address(0));
-        assertEq(
-            adapter.buyerAssetsBound(bytes32(0), storedOffer.market, address(adapter), callbackData), type(uint256).max
-        );
-    }
-
-    function testBuyerAssetsBoundUnrecognizedAdapter(address fundingAdapter, bytes memory fundingData) public view {
-        vm.assume(fundingAdapter != address(0) && fundingAdapter != address(adapter));
-        bytes memory callbackData = abi.encode(fundingAdapter, fundingData, address(boundV1));
         assertEq(
             adapter.buyerAssetsBound(bytes32(0), storedOffer.market, address(adapter), callbackData), type(uint256).max
         );
@@ -5215,12 +5041,6 @@ contract MidnightAdapterTest is Test {
             storedOffer.market,
             address(adapter),
             abi.encode(uint256(0), uint256(96), uint256(1) << 160, uint256(0))
-        );
-
-        // Malformed fundingMarket inside MidnightAdapterBoundV1.
-        vm.expectRevert();
-        adapter.buyerAssetsBound(
-            bytes32(0), storedOffer.market, address(adapter), abi.encode(address(adapter), bytes(""), address(boundV1))
         );
 
         // Non-contract boundContract reverts.
