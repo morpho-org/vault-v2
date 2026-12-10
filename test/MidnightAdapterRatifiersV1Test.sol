@@ -617,6 +617,7 @@ contract MidnightAdapterRateRatifierV1IntegrationTest is Test {
         assertGt(netCreditBefore, 0, "position opened");
 
         offer.buy = false;
+        offer.reduceOnly = true;
         offer.receiverIfMakerIsSeller = address(adapter);
         offer.group = bytes32("sell");
         offer.tick = MAX_TICK;

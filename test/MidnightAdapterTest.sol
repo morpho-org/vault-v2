@@ -1977,14 +1977,24 @@ contract MidnightAdapterTest is Test {
         assertEq(adapter.isRatified(offer, data, taker), CALLBACK_SUCCESS, "callback success");
     }
 
-    function testRatifySellOfferIgnoresReduceOnly(uint256 seed, bool reduceOnly) public {
+    function testRatifyReduceOnlySellOffer(uint256 seed) public {
         vm.setSeed(seed);
         Offer memory offer = _ratificationSetup();
         offer.buy = false;
-        offer.reduceOnly = reduceOnly;
+        offer.reduceOnly = true;
         bytes32 _root = HashLib.hashPriceRatifierV1Offer(offer, address(0));
         bytes memory data = ratifierData(_root, signerAllocator);
         assertEq(adapter.isRatified(offer, data, taker), CALLBACK_SUCCESS, "callback success");
+    }
+
+    function testRatifyNonReduceOnlySellOfferReverts(uint256 seed) public {
+        vm.setSeed(seed);
+        Offer memory offer = _ratificationSetup();
+        offer.buy = false;
+        bytes32 _root = HashLib.hashPriceRatifierV1Offer(offer, address(0));
+        bytes memory data = ratifierData(_root, signerAllocator);
+        vm.expectRevert(IMidnightAdapterBase.SellNotReduceOnly.selector);
+        adapter.isRatified(offer, data, taker);
     }
 
     function testRatifyIncorrectReceiver(uint256 seed, address otherReceiver) public {

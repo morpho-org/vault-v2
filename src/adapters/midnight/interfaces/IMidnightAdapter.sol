@@ -113,6 +113,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IBuyerA
     error ShortfallTooHigh();
     error SelfAllocationOnly();
     error SellInProgress();
+    error SellNotReduceOnly();
     error ForceSellNetPriceTooLow();
     error NetSellRateTooHigh();
     error SubRatifierNotSet();
