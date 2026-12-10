@@ -164,7 +164,6 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IBuyerA
     function decreaseShortfallAllowance(uint256 allowanceDecrease) external;
     function increaseMaxNetSellRate(uint256 newMaxNetSellRate) external;
     function decreaseMaxNetSellRate(uint256 newMaxNetSellRate) external;
-    /// @dev Curator-only and immediate in either direction.
     function setMinNetForceSellPrice(bytes32 marketId, uint256 newMinNetForceSellPrice) external;
     function setForceSellable(bytes32 marketId) external;
     function unsetForceSellable(bytes32 marketId) external;

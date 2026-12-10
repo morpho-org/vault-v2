@@ -9,11 +9,10 @@ import {
 } from "./interfaces/IWhitelistEnterSubGate.sol";
 
 /// @dev This subgate restricts which accounts can increase their credit or debt in the markets of the enter gates that use it.
-/// @dev Each side (credit, debt) has one whitelist for all these markets. Only whitelisted accounts can enter on that side.
+/// @dev Each side (credit, debt) has one whitelist for all these markets. Only whitelisted accounts are allowed on that side.
 /// @dev Each side has its own role setter and whitelisters.
-/// @dev As with any enter gate, it does not prevent accounts from exiting the market.
-/// @dev Use this contract through an enter gate, which can add admissions on top of these checks.
-/// @dev IKRCompatibleEnterGate needs a credit-side roleSetter to add adapter factories, even when the credit side is open.
+/// @dev It does not prevent accounts from exiting the market.
+/// @dev Use this contract through an enter gate, which can open a side or add admissions on top of these checks.
 /// @dev If block.chainid changes (hard fork), the EIP-712 domain separator changes and previously signed messages are no longer valid.
 contract WhitelistEnterSubGate is IWhitelistEnterSubGate {
     /// STORAGE ///

@@ -25,11 +25,11 @@ Without a timelocked change, the number of markets to iterate over is at most `m
 
 ### Enter gates
 
-The adapter can be configured with an `enterGateFactory`, such as [IKRCompatibleEnterGateFactory](./gates/IKRCompatibleEnterGateFactory.sol).
+The adapter's `enterGateFactory` is either `address(0)` or [IKRCompatibleEnterGateFactory](./gates/IKRCompatibleEnterGateFactory.sol).
 When `enterGateFactory` is `IKRCompatibleEnterGateFactory`, the adapter can only enter markets that allow in-kind redemptions (i.e. without gate or with an enter gate deployed by `enterGateFactory` that ensures IKR can be done).
-If `admitEnabled` (fixed at deployment) is set to true and the adapter factory is in the gate's `admitterFactory` mapping, the adapter can then temporarily allow the shareholder to receive credit during `forceDeallocate`, even if the sub-gate would reject them, effectively ensuring that IKR can be done.
+If `admitEnabled` (fixed at deployment) is set to true and the adapter factory is in the gate's `admitterFactory` mapping, the adapter can then temporarily allow the shareholder to receive credit during `forceDeallocate`, even if the subgate would reject them, effectively ensuring that IKR can be done.
 With `admitEnabled = false`, adapters with `enterGateFactory` set cannot enter markets that use this gate.
-`IKRCompatibleEnterGate` uses an arbitrary separate contract, called the sub-gate, to check who can normally receive credit.
+`IKRCompatibleEnterGate` uses an arbitrary separate contract, called the subgate, to check who can normally receive credit.
 Registered adapter factories are trusted to always return true to `isCreated` on adapters they deployed, and their adapters must behave correctly. Otherwise, in-kind redemptions can be blocked even when the gate's `admitEnabled` is set to true.
 
 ### Timelocked settings
@@ -37,7 +37,7 @@ Registered adapter factories are trusted to always return true to `isCreated` on
 The adapter has its own [timelock system](../../../README.md#timelocks), with the same flow as the vault.
 Decreasing `minNetBuyRate`, increasing `maxNetSellRate`, `shortfallAllowance`, `maxTtm` or `maxMarkets`, enabling `forceSellable`, force-removing a market, setting `skimRecipient`, changing a timelock duration and abdicating a timelocked function are timelocked.
 Increasing [caps](#caps) or [duration caps](#duration-caps) goes through the vault's timelocks.
-These delays ensure that depositors can always withdraw their assets before any critical configuration change takes effect.
+The timelocks of `increaseMaxMarkets`, `increaseMaxTtm`, `setForceSellable` and `forceRemove` let depositors withdraw their assets before the change takes effect.
 
 ### Caps
 
@@ -64,7 +64,7 @@ The adapter must have the allocator role on the vault to buy credit.
 It must have the allocator or sentinel role to sell or force-remove a market with stored net credit.
 [`forceDeallocate`](#in-kind-redemptions) does not require the adapter to have these roles.
 
-The adapter cannot be used as liquidity adapter.
+The adapter must not be used as liquidity adapter.
 
 ### Valuation
 
@@ -100,7 +100,7 @@ Buys can use the idle assets of the vault, assets deallocated from another adapt
 On buys, the callback data of the trade selects the funding source, and allocators control it (as part of the take function arguments, or of the offer callback data).
 Allocators and sentinels can withdraw assets from a Midnight market of the adapter.
 
-On maker buys, the callback data also specifies an optional `IBuyerAssetsBound` contract that is used to compute `buyerAssetsBound`.
+On every buy, the callback data also specifies an optional `IBuyerAssetsBound` contract that is used to compute `buyerAssetsBound`.
 
 ### Sub-ratifiers
 
@@ -111,8 +111,8 @@ Two sub-ratifiers are available:
 - [MidnightAdapterPriceRatifierV1](./ratifiers/MidnightAdapterPriceRatifierV1.sol): For offers at fixed prices.
 - [MidnightAdapterRateRatifierV1](./ratifiers/MidnightAdapterRateRatifierV1.sol): For buy offers with a minimum rate and sell offers with a maximum rate (not net rate).
 
-In both contracts, vault allocators can approve offers and cancel offers.
-Vault sentinels can only cancel offers.
+In both contracts, vault allocators can ratify and unratify offers.
+Vault sentinels can only unratify offers.
 
 ### Operational constraints
 
@@ -153,8 +153,8 @@ The `skimRecipient` can call `skim` to collect any token held by the adapter, in
 The adapter reads roles directly from its `parentVault`:
 
 - **Curator**: Configures `maxTtm`, `maxMarkets`, operational constraints, force-sellable markets, `skimRecipient`, and timelocks. Can submit market removals and revoke pending changes.
-- **Allocators**: Trade, withdraw repaid assets, manage sub-ratifiers, approve offers, and cancel offer approvals.
-- **Sentinels**: Withdraw repaid assets, revoke pending changes, decrease `maxTtm` and `maxMarkets`, and unset `forceSellable`. Can disable sub-ratifiers and cancel offer approvals.
+- **Allocators**: Trade, withdraw repaid assets, manage sub-ratifiers, ratify and unratify offers, and consume offer groups.
+- **Sentinels**: Withdraw repaid assets, revoke pending changes, decrease `maxTtm` and `maxMarkets`, and unset `forceSellable`. Can disable sub-ratifiers, unratify offers, and consume offer groups.
 
 ## Midnight Enter Gates and Subgates
 
@@ -169,7 +169,6 @@ For ordinary permission checks, the gate calls its `subGate` with the account.
 A side can be made open at deployment, letting any account enter on that side (forever).
 During `forceDeallocate`, a Midnight adapter from a registered factory can temporarily admit a shareholder of its parent vault to receive credit without subgate approval.
 The adapter sells through its own offer and is the buyer callback of that sale: it clears the admission in that callback, before Midnight transfers the loan token, so neither the buyer nor the token can reuse it.
-`IKRCompatibleEnterGate` needs a credit-side `roleSetter` on its subgate to add adapter factories, even when the credit side is open.
 `IKRCompatibleEnterGateFactory` deploys `IKRCompatibleEnterGate` contracts.
 
 ### `WhitelistEnterSubGate`
@@ -178,7 +177,7 @@ A subgate that restricts which accounts can increase their credit or debt in the
 `IKRCompatibleEnterGate` calls this subgate with an account.
 It cannot be used directly as a Midnight or Vault V2 gate.
 
-Each side (credit, debt) has one whitelist for all markets: only whitelisted accounts can enter on that side.
+Each side (credit, debt) has one whitelist for all markets: only whitelisted accounts can enter on that side, unless the gate opens the side or admits the account.
 Each side has its own role setter, who grants or revokes the whitelister role on that side.
 Whitelisters edit the lists directly with `setIsWhitelisted` or allow to edit the list by EIP-712 signatures used by `setIsWhitelistedWithSig`.
 `setIsWhitelistedWithSig` accepts a stale nonce when the account is already set to the signed value. The signature must still be unexpired and from a current whitelister.
