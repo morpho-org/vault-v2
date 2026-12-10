@@ -11,16 +11,12 @@ import {
 /// @dev This subgate restricts which accounts can increase their credit or debt in the markets of the enter gates that use it.
 /// @dev Each side (credit, debt) has one whitelist for all these markets. Only whitelisted accounts can enter on that side.
 /// @dev Each side has its own role setter and whitelisters.
-/// @dev A side can be made open at deployment, letting any account enter on that side (forever).
 /// @dev As with any enter gate, it does not prevent accounts from exiting the market.
 /// @dev Use this contract through an enter gate, which can add admissions on top of these checks.
 /// @dev IKRCompatibleEnterGate needs a credit-side roleSetter to add adapter factories, even when the credit side is open.
 /// @dev If block.chainid changes (hard fork), the EIP-712 domain separator changes and previously signed messages are no longer valid.
 contract WhitelistEnterSubGate is IWhitelistEnterSubGate {
     /// STORAGE ///
-    bool public immutable CREDIT_OPEN;
-    bool public immutable DEBT_OPEN;
-
     mapping(bool creditSide => address) public roleSetter;
     mapping(bool creditSide => mapping(address account => bool)) public isWhitelister;
     mapping(bool creditSide => mapping(address whitelister => mapping(address account => uint256))) public nonces;
@@ -28,12 +24,10 @@ contract WhitelistEnterSubGate is IWhitelistEnterSubGate {
 
     /// CONSTRUCTOR ///
 
-    constructor(address _creditRoleSetter, address _debtRoleSetter, bool _creditOpen, bool _debtOpen) {
+    constructor(address _creditRoleSetter, address _debtRoleSetter) {
         roleSetter[true] = _creditRoleSetter;
         roleSetter[false] = _debtRoleSetter;
-        CREDIT_OPEN = _creditOpen;
-        DEBT_OPEN = _debtOpen;
-        emit Constructor(_creditRoleSetter, _debtRoleSetter, _creditOpen, _debtOpen);
+        emit Constructor(_creditRoleSetter, _debtRoleSetter);
     }
 
     /// SETTERS ///
@@ -95,11 +89,11 @@ contract WhitelistEnterSubGate is IWhitelistEnterSubGate {
     }
 
     function creditIncreaseAllowed(address account) external view returns (bool) {
-        return CREDIT_OPEN || isWhitelisted[true][account];
+        return isWhitelisted[true][account];
     }
 
     function debtIncreaseAllowed(address account) external view returns (bool) {
-        return DEBT_OPEN || isWhitelisted[false][account];
+        return isWhitelisted[false][account];
     }
 
     /// MULTICALL ///

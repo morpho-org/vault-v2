@@ -34,7 +34,8 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev The adapter must have the allocator or sentinel role to sell (except through forceDeallocate), to call forceRemove and to self-fund buys.
 /// @dev This adapter must not be used as the vault's liquidity adapter: allocate only accepts self-reported changes, so deposits would revert.
 /// @dev Sub-ratifiers define which offers are authorized.
-/// @dev The sentinel can only remove sub-ratifiers.
+/// @dev A sentinel can revoke pending adapter changes, decrease maxTtm and maxMarkets, and unset forceSellable.
+/// @dev A sentinel can increase an offer group's consumed amount (including canceling the group), remove but not add sub-ratifiers, and withdraw assets from a market to the vault through deallocate.
 ///
 /// BUYING
 /// @dev Buy offers must set callbackData to abi.encode(adapter, data, boundContract) to select where the liquidity will be deallocated, to abi.encode(address(0), "", boundContract) to pull the liquidity from the vault's idle funds, or to abi.encode(address(this), abi.encode(fundingMarket), boundContract) to withdraw from a different Midnight market on the adapter.
@@ -45,7 +46,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 ///
 /// SELLING
 /// @dev A sale has a shortfall when the proceeds are less than the amortized value of the sold net credit.
-/// @dev A non-forceSellable shortfall reduces remaining interest proportionally across all markets by decreasing their rates, so the adapter's amortized value decreases only by the received assets.
+/// @dev A non-forceSellable shortfall reduces remaining interest proportionally across markets by decreasing their rates until the shortfall is covered, so the adapter's amortized value decreases only by the received assets.
 /// @dev Shortfall absorption can increase the amortized value of the sold market and of other markets. This can create additional shortfall to absorb in future sales. Thus splitting takes of adapter sell offers in markets that could absorb a shortfall can consume more shortfallAllowance than not splitting.
 /// @dev ForceSellable sales do not reduce rates; they realize shortfalls as instant losses.
 /// @dev A sale with a shortfall reverts while another market has a sale in progress, since that market's stored net credit is stale.
@@ -82,7 +83,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 ///
 /// ENTER GATE
 /// @dev When configured with an enter gate factory, the adapter can temporarily allow buyers to increase their credit in its registered gates by calling `admit`, and it clears that admission from its own buyer callback, before Midnight transfers the loan token.
-/// @dev With enterGateFactory set, the adapter can only enter gated markets whose gate was created by enterGateFactory, has admission enabled and lists the adapter's factory in admitterFactory.
+/// @dev With enterGateFactory set, the adapter can only enter gated markets whose gate was created by enterGateFactory and either has creditOpen set to true, or has admission enabled and lists the adapter's factory in admitterFactory.
 /// @dev enterGateFactory must either be address(0), in which case the adapter accepts all enter gates, or IKRCompatibleEnterGateFactory, in which case the adapter may only enter gated markets that allow in-kind redemptions.
 ///
 /// TIMELOCKS
@@ -445,7 +446,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     /// @dev The sender might not get the price they expected if the settlement fee or the continuous fee was just changed. A smart-contract can be used to perform atomic price checks.
     /// @dev Called by an allocator or sentinel through deallocate: withdraws `assets` from the given market (`abi.encode(market)`) to the vault.
     /// @dev Called by this adapter through the vault from a sell callback, a self-funded buy callback, or forceRemove: `data` is already ABI-encoded `(bytes32[] ids, int256 change)`.
-    /// @dev If the market's enter gate comes from enterGateFactory, the adapter admits the taker in it during the sale.
+    /// @dev If the market's enter gate comes from enterGateFactory and creditOpen is false, the adapter admits the taker in it during the sale.
     /// @dev Returns the market's ids and the change in the adapter's net credit in this market.
     function deallocate(bytes calldata data, uint256 assets, bytes4 selector, address sender)
         external
@@ -486,6 +487,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
             if (
                 market.enterGate != address(0) && enterGateFactory != address(0)
                     && IEnterGateFactory(enterGateFactory).isCreated(market.enterGate)
+                    && !IIKRCompatibleEnterGate(market.enterGate).creditOpen()
             ) {
                 // forge-lint: disable-next-item(reentrancy-no-eth) admit must not reenter.
                 IIKRCompatibleEnterGate(market.enterGate).admit(taker, factory);
@@ -593,8 +595,9 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
                 require(
                     market.enterGate == address(0) || enterGateFactory == address(0)
                         || (IEnterGateFactory(enterGateFactory).isCreated(market.enterGate)
-                            && IIKRCompatibleEnterGate(market.enterGate).admitEnabled()
-                            && IIKRCompatibleEnterGate(market.enterGate).admitterFactory(factory)),
+                            && (IIKRCompatibleEnterGate(market.enterGate).creditOpen()
+                                || (IIKRCompatibleEnterGate(market.enterGate).admitEnabled()
+                                    && IIKRCompatibleEnterGate(market.enterGate).admitterFactory(factory)))),
                     IncorrectEnterGate()
                 );
             }

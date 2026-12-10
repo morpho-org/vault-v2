@@ -9,21 +9,15 @@ contract WhitelistEnterSubGateFactory is IWhitelistEnterSubGateFactory {
     mapping(address subGate => bool) public isCreated;
 
     /// @dev The salt is derived from msg.sender to prevent front-running issues. Bundles (shared msg.sender) must derive preSalt from the initiator too.
-    function createWhitelistEnterSubGate(
-        address creditRoleSetter,
-        address debtRoleSetter,
-        bool creditOpen,
-        bool debtOpen,
-        bytes32 preSalt
-    ) external returns (address) {
+    function createWhitelistEnterSubGate(address creditRoleSetter, address debtRoleSetter, bytes32 preSalt)
+        external
+        returns (address)
+    {
         bytes32 salt = keccak256(abi.encode(preSalt, msg.sender));
-        address subGate =
-            address(new WhitelistEnterSubGate{salt: salt}(creditRoleSetter, debtRoleSetter, creditOpen, debtOpen));
+        address subGate = address(new WhitelistEnterSubGate{salt: salt}(creditRoleSetter, debtRoleSetter));
         isCreated[subGate] = true;
 
-        emit CreateWhitelistEnterSubGate(
-            msg.sender, subGate, creditRoleSetter, debtRoleSetter, creditOpen, debtOpen, preSalt
-        );
+        emit CreateWhitelistEnterSubGate(msg.sender, subGate, creditRoleSetter, debtRoleSetter, preSalt);
         return subGate;
     }
 }

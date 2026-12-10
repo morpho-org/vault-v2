@@ -9,8 +9,6 @@ interface IWhitelistEnterSubGateFactory {
         address indexed subGate,
         address creditRoleSetter,
         address debtRoleSetter,
-        bool creditOpen,
-        bool debtOpen,
         bytes32 preSalt
     );
 
@@ -18,11 +16,7 @@ interface IWhitelistEnterSubGateFactory {
     function isCreated(address subGate) external view returns (bool);
 
     /// FUNCTIONS ///
-    function createWhitelistEnterSubGate(
-        address creditRoleSetter,
-        address debtRoleSetter,
-        bool creditOpen,
-        bool debtOpen,
-        bytes32 preSalt
-    ) external returns (address);
+    function createWhitelistEnterSubGate(address creditRoleSetter, address debtRoleSetter, bytes32 preSalt)
+        external
+        returns (address);
 }

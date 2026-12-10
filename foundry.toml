@@ -60,16 +60,16 @@ paths = "test/imports/MetaMorphoImport.sol"
 optimizer_runs = 200
 evm_version = "paris"
 
-# The adapter's initcode is embedded in its factory. At 833 runs the factory fits under EIP-170; at 834 it does not.
+# The adapter's initcode is embedded in its factory. At 599 runs the factory fits under EIP-170; at 600 it does not.
 [[profile.default.compilation_restrictions]]
 paths = "src/adapters/midnight/MidnightAdapter.sol"
-optimizer_runs = 833
+optimizer_runs = 599
 evm_version = "osaka"
 
 # The enter gate only needs osaka. It is compiled with the adapter's settings.
 [[profile.default.compilation_restrictions]]
 paths = "src/adapters/midnight/gates/IKRCompatibleEnterGate*.sol"
-optimizer_runs = 833
+optimizer_runs = 599
 evm_version = "osaka"
 
 [[profile.default.compilation_restrictions]]
@@ -117,8 +117,8 @@ optimizer_runs = 800
 evm_version = "osaka"
 
 [[profile.default.additional_compiler_profiles]]
-name = "833-osaka"
-optimizer_runs = 833
+name = "599-osaka"
+optimizer_runs = 599
 evm_version = "osaka"
 
 [[profile.default.additional_compiler_profiles]]
