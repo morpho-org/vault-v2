@@ -466,7 +466,7 @@ contract MidnightAdapterGasTest is BaseTest {
             tick: TICK,
             group: keccak256(abi.encode("buy", market.maturity)),
             callback: address(adapter),
-            callbackData: abi.encode(address(0), ""),
+            callbackData: abi.encode(address(0), "", address(0)),
             receiverIfMakerIsSeller: address(0),
             ratifier: address(adapter),
             reduceOnly: false,

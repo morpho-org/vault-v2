@@ -130,7 +130,7 @@ contract MidnightAdapterIntegrationTest is BaseTest {
             tick: TICK,
             group: keccak256(abi.encode("buy", market.maturity, units)),
             callback: address(adapter),
-            callbackData: abi.encode(address(0), ""),
+            callbackData: abi.encode(address(0), "", address(0)),
             receiverIfMakerIsSeller: address(0),
             ratifier: address(adapter),
             reduceOnly: false,
@@ -205,7 +205,7 @@ contract MidnightAdapterIntegrationTest is BaseTest {
         vm.stopPrank();
 
         vm.prank(allocator);
-        adapter.take(offer, ratifierData, units, abi.encode(address(0), ""));
+        adapter.take(offer, ratifierData, units, abi.encode(address(0), "", address(0)));
     }
 
     function testTakerSell() public {
@@ -416,7 +416,7 @@ contract MidnightAdapterIntegrationTest is BaseTest {
         vm.stopPrank();
 
         vm.prank(allocator);
-        gatedAdapter.take(borrowerOffer, ratifierData, units, abi.encode(address(0), ""));
+        gatedAdapter.take(borrowerOffer, ratifierData, units, abi.encode(address(0), "", address(0)));
 
         // Revoking the adapter must not block a shareholder's exit. The depositor is never whitelisted.
         vm.startPrank(owner);
