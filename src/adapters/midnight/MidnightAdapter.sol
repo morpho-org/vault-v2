@@ -226,7 +226,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     }
 
     function revoke(bytes calldata data) external {
-        requireCuratorOrSentinel();
+        require(isCurator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
         require(executableAt[data] != 0, DataNotTimelocked());
         executableAt[data] = 0;
         // forge-lint: disable-next-item(unsafe-typecast) we explicitly want only the first bytes4.
@@ -274,7 +274,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /// @dev May go below the existing market count.
     function decreaseMaxMarkets(uint256 newMaxMarkets) external {
-        requireCuratorOrSentinel();
+        require(isCurator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
         require(newMaxMarkets <= maxMarkets, MaxMarketsNotDecreasing());
         maxMarkets = newMaxMarkets;
         emit DecreaseMaxMarkets(msg.sender, newMaxMarkets);
@@ -288,7 +288,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     }
 
     function decreaseMaxTtm(uint256 newMaxTtm) external {
-        requireCuratorOrSentinel();
+        require(isCurator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
         require(newMaxTtm <= maxTtm, MaxTtmTooHigh());
         maxTtm = newMaxTtm.toUint128();
         emit DecreaseMaxTtm(msg.sender, newMaxTtm);
@@ -304,7 +304,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /// @dev Sentinels can call this but it does not strictly decrease risk as it may allow buying into it.
     function unsetForceSellable(bytes32 marketId) external {
-        requireCuratorOrSentinel();
+        require(isCurator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
         marketData[marketId].forceSellable = false;
         emit UnsetForceSellable(msg.sender, marketId);
     }
@@ -737,10 +737,6 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     }
 
     /* INTERNAL FUNCTIONS */
-
-    function requireCuratorOrSentinel() internal view {
-        require(isCurator(msg.sender) || isSentinel(msg.sender), NotAuthorized());
-    }
 
     function isCurator(address account) internal view returns (bool) {
         return account == IVaultV2(parentVault).curator();
