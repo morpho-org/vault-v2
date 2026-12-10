@@ -38,7 +38,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 ///
 /// BUYING
 /// @dev Buy offers must set callbackData to abi.encode(adapter, data, boundContract) to select where the liquidity will be deallocated, to abi.encode(address(0), "", boundContract) to pull the liquidity from the vault's idle funds, or to abi.encode(address(this), abi.encode(fundingMarket), boundContract) to withdraw from a different Midnight market on the adapter.
-/// @dev onBuy ignores boundContract (and any extra data after it).
+/// @dev onBuy ignores boundContract.
 /// @dev Sub-ratifiers can constrain the funding source of maker buys if needed.
 /// @dev Buys on markets with many collaterals may revert due to having to open many slots for the allocations.
 /// @dev Takers can call buyerAssetsBound to cap their take by the assets that the funding source can provide. It forwards the call to boundContract, or returns type(uint256).max if boundContract is address(0).
