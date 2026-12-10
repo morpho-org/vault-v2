@@ -407,15 +407,15 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     function forceRemove(bytes32 marketId) external {
         timelocked();
         MarketData storage _marketData = marketData[marketId];
-        uint256 oldNetCredit = _marketData.netCredit;
+        uint256 removedNetCredit = _marketData.netCredit;
         _marketData.netCredit = 0;
         _marketData.forceRemoved = true;
-        emit ForceRemove(marketId, oldNetCredit);
-        if (oldNetCredit > 0) {
+        emit ForceRemove(marketId, removedNetCredit);
+        if (removedNetCredit > 0) {
             removeMarket(marketId);
             Market memory market = IMidnight(midnight).toMarket(marketId);
             // forge-lint: disable-next-item(unsafe-typecast) net credit fits in uint128.
-            IVaultV2(parentVault).deallocate(address(this), abi.encode(ids(market), -int256(oldNetCredit)), 0);
+            IVaultV2(parentVault).deallocate(address(this), abi.encode(ids(market), -int256(removedNetCredit)), 0);
         }
     }
 
