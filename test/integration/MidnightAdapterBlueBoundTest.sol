@@ -135,7 +135,7 @@ contract MidnightAdapterBlueBoundTest is MorphoMarketV1IntegrationTest, IMorphoF
             tick: MAX_TICK,
             group: keccak256(abi.encode("blue-bound", boundContract, units)),
             callback: address(midnightAdapter),
-            callbackData: abi.encode(address(adapter), boundContract, abi.encode(marketParams1)),
+            callbackData: abi.encode(address(adapter), abi.encode(marketParams1), boundContract),
             receiverIfMakerIsSeller: address(0),
             ratifier: address(midnightAdapter),
             reduceOnly: false,
@@ -396,7 +396,7 @@ contract MidnightAdapterBlueBoundTest is MorphoMarketV1IntegrationTest, IMorphoF
                 IdLib.toId(offer.market),
                 offer.market,
                 address(midnightAdapter),
-                abi.encode(otherAdapter, address(boundV1), fundingData)
+                abi.encode(otherAdapter, fundingData, address(boundV1))
             ),
             type(uint256).max,
             "non-blue adapter returns max"
@@ -410,7 +410,7 @@ contract MidnightAdapterBlueBoundTest is MorphoMarketV1IntegrationTest, IMorphoF
             IdLib.toId(offer.market),
             offer.market,
             address(midnightAdapter),
-            abi.encode(address(adapter), address(boundV1), hex"")
+            abi.encode(address(adapter), hex"", address(boundV1))
         );
     }
 }

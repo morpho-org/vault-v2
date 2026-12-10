@@ -36,7 +36,7 @@ contract MidnightAdapterBoundV1 is IMidnightAdapterBoundV1 {
         view
         returns (uint256)
     {
-        (address fundingAdapter,, bytes memory fundingData) = abi.decode(data, (address, address, bytes));
+        (address fundingAdapter, bytes memory fundingData,) = abi.decode(data, (address, bytes, address));
         if (fundingAdapter == address(0)) {
             return IERC20(IMidnightAdapter(buyer).asset()).balanceOf(IMidnightAdapter(buyer).parentVault());
         }

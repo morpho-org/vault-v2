@@ -37,8 +37,8 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev The sentinel can only remove sub-ratifiers.
 ///
 /// BUYING
-/// @dev Buy offers must set callbackData to abi.encode(adapter, boundContract, data) to select where the liquidity will be deallocated, to abi.encode(address(0), boundContract, "") to pull the liquidity from the vault's idle funds, or to abi.encode(address(this), boundContract, abi.encode(fundingMarket)) to withdraw from a different Midnight market on the adapter.
-/// @dev onBuy ignores boundContract (and any extra data after data).
+/// @dev Buy offers must set callbackData to abi.encode(adapter, data, boundContract) to select where the liquidity will be deallocated, to abi.encode(address(0), "", boundContract) to pull the liquidity from the vault's idle funds, or to abi.encode(address(this), abi.encode(fundingMarket), boundContract) to withdraw from a different Midnight market on the adapter.
+/// @dev onBuy ignores boundContract (and any extra data after it).
 /// @dev Sub-ratifiers can constrain the funding source of maker buys if needed.
 /// @dev Buys on markets with many collaterals may revert due to having to open many slots for the allocations.
 /// @dev Takers can call buyerAssetsBound to cap their take by the assets that the funding source can provide. It forwards the call to boundContract, or returns type(uint256).max if boundContract is address(0).
@@ -603,8 +603,8 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
             IVaultV2(parentVault).accrueInterest();
             (inProgressBuyMarketId, inProgressBuyNetCredit, inProgressBuyNetRate) = (bytes32(0), 0, 0);
 
-            // Ignore boundContract (and any extra bound data after fundingData); see buyerAssetsBound.
-            (address fundingAdapter,, bytes memory fundingData) = abi.decode(data, (address, address, bytes));
+            // Ignore boundContract (and any extra bound data after it); see buyerAssetsBound.
+            (address fundingAdapter, bytes memory fundingData,) = abi.decode(data, (address, bytes, address));
             if (fundingAdapter == address(this)) {
                 Market memory fundingMarket = abi.decode(fundingData, (Market));
                 require(IdLib.toId(fundingMarket) != id, SameMarketFunding());
@@ -897,7 +897,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /// @dev Max buyerAssets amount that the funding source can handle.
     /// @dev Takers receive the amount to take per offer from the routing layer. But the routing layer is asynchronous/offchain, and might not be up to date on the chain's latest state. To counter this, takers can query atomically this function to cap their take.
-    /// @dev Forwards the call to the bound contract encoded as the second argument of data, with this adapter as buyer.
+    /// @dev Forwards the call to the bound contract encoded as the third argument of data, with this adapter as buyer.
     /// @dev Returns type(uint256).max if the bound contract is address(0).
     /// @dev Reverts if data is not well formed.
     function buyerAssetsBound(bytes32 id, Market memory market, address, bytes calldata data)
@@ -905,7 +905,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         view
         returns (uint256)
     {
-        (, address boundContract,) = abi.decode(data, (address, address, bytes));
+        (,, address boundContract) = abi.decode(data, (address, bytes, address));
         return boundContract == address(0)
             ? type(uint256).max
             : IBuyerAssetsBound(boundContract).buyerAssetsBound(id, market, address(this), data);
