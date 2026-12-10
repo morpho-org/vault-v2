@@ -603,7 +603,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
             IVaultV2(parentVault).accrueInterest();
             (inProgressBuyMarketId, inProgressBuyNetCredit, inProgressBuyNetRate) = (bytes32(0), 0, 0);
 
-            // Ignore boundContract (and any extra bound data after it); see buyerAssetsBound.
+            // The last argument is used in buyerAssetsBound.
             (address fundingAdapter, bytes memory fundingData,) = abi.decode(data, (address, bytes, address));
             if (fundingAdapter == address(this)) {
                 Market memory fundingMarket = abi.decode(fundingData, (Market));
