@@ -74,7 +74,7 @@ evm_version = "osaka"
 
 [[profile.default.compilation_restrictions]]
 paths = "src/adapters/midnight/ratifiers/MidnightAdapter*.sol"
-optimizer_runs = 800
+optimizer_runs = 100000
 evm_version = "osaka"
 
 [[profile.default.compilation_restrictions]]
@@ -130,5 +130,10 @@ evm_version = "osaka"
 name = "999999-cancun"
 optimizer_runs = 999999
 evm_version = "cancun"
+
+[[profile.default.additional_compiler_profiles]]
+name = "midnight-ratifiers-100000-osaka"
+optimizer_runs = 100000
+evm_version = "osaka"
 
 # See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options
