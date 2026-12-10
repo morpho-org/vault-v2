@@ -73,6 +73,11 @@ optimizer_runs = 599
 evm_version = "osaka"
 
 [[profile.default.compilation_restrictions]]
+paths = "src/adapters/midnight/gates/WhitelistEnterSubGateFactory.sol"
+optimizer_runs = 599
+evm_version = "osaka"
+
+[[profile.default.compilation_restrictions]]
 paths = "src/adapters/midnight/ratifiers/MidnightAdapter*.sol"
 optimizer_runs = 599
 evm_version = "osaka"
