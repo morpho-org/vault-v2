@@ -5020,11 +5020,20 @@ contract MidnightAdapterTest is Test {
         directTake(offer);
     }
 
+    function disableMarketCaps(Market memory market) internal {
+        bytes32[] memory marketIds = adapter.ids(market);
+        for (uint256 i; i < marketIds.length; i++) {
+            parentVault.setAbsoluteCap(marketIds[i], type(uint128).max);
+            parentVault.setRelativeCap(marketIds[i], 1e18);
+        }
+    }
+
     function testBuyerAssetsBoundIdle(uint256 idle) public {
         idle = bound(idle, MIN_TEST_ASSETS, MAX_TEST_ASSETS - 1);
         deal(address(loanToken), address(parentVault), idle);
 
         Offer memory offer = makeBuyOffer(30 days, idle + 1, MAX_TICK);
+        disableMarketCaps(offer.market);
         offer.callbackData = abi.encode(address(0), bytes(""), address(boundV1));
         midnight.supplyCollateral(offer.market, 0, offer.maxUnits, taker);
         midnight.supplyCollateral(offer.market, 1, offer.maxUnits, taker);
@@ -5130,6 +5139,7 @@ contract MidnightAdapterTest is Test {
         parentVault.allocate(fundingAdapter, hex"", allocated);
 
         Offer memory offer = makeBuyOffer(30 days, allocated + 1, MAX_TICK);
+        disableMarketCaps(offer.market);
         offer.callbackData = abi.encode(fundingAdapter, hex"", address(boundV1));
         midnight.supplyCollateral(offer.market, 0, offer.maxUnits, taker);
         midnight.supplyCollateral(offer.market, 1, offer.maxUnits, taker);
@@ -5152,6 +5162,7 @@ contract MidnightAdapterTest is Test {
     }
 
     function testBuyerAssetsBoundVaultV1DifferentFactory() public {
+        disableMarketCaps(storedOffer.market);
         ERC4626Mock morphoVaultV1 = new ERC4626Mock(address(loanToken));
         address fundingAdapter =
             vaultV1AdapterFactory.createMorphoVaultV1Adapter(address(parentVault), address(morphoVaultV1));
@@ -5162,7 +5173,7 @@ contract MidnightAdapterTest is Test {
         );
         bytes memory callbackData = abi.encode(fundingAdapter, hex"", otherFactoryBound);
         assertEq(
-            adapter.buyerAssetsBound(bytes32(0), storedOffer.market, address(adapter), callbackData), type(uint256).max
+            adapter.buyerAssetsBound(bytes32(0), storedOffer.market, address(adapter), callbackData), type(uint128).max
         );
     }
 
@@ -5173,11 +5184,257 @@ contract MidnightAdapterTest is Test {
         );
     }
 
-    function testBuyerAssetsBoundUnrecognizedAdapter(address fundingAdapter, bytes memory fundingData) public view {
+    function testBuyerAssetsBoundUnrecognizedAdapter(address fundingAdapter, bytes memory fundingData) public {
         vm.assume(fundingAdapter != address(0) && fundingAdapter != address(adapter));
+        disableMarketCaps(storedOffer.market);
         bytes memory callbackData = abi.encode(fundingAdapter, fundingData, address(boundV1));
         assertEq(
-            adapter.buyerAssetsBound(bytes32(0), storedOffer.market, address(adapter), callbackData), type(uint256).max
+            adapter.buyerAssetsBound(bytes32(0), storedOffer.market, address(adapter), callbackData), type(uint128).max
+        );
+    }
+
+    function makeRealVaultBuyOffer(uint256 duration, uint256 assets) internal view returns (Offer memory offer) {
+        offer = makeBuyOffer(duration, assets, MAX_TICK);
+        offer.maker = address(adapter);
+        offer.callback = address(adapter);
+        offer.ratifier = address(adapter);
+        offer.callbackData = abi.encode(address(0), bytes(""), address(boundV1));
+    }
+
+    function testBuyerAssetsBoundAbsoluteCap(uint256 existing, uint256 headroom, uint256 idIndex) public {
+        setUpRealVault();
+        existing = bound(existing, MIN_TEST_ASSETS, 4e18);
+        headroom = bound(headroom, 1, 4e18);
+        idIndex = bound(idIndex, 0, 3);
+
+        // Pre-allocate existing amount into the market.
+        Offer memory initial = makeRealVaultBuyOffer(30 days, existing);
+        midnight.supplyCollateral(initial.market, 0, existing, taker);
+        midnight.supplyCollateral(initial.market, 1, existing, taker);
+        take(initial);
+
+        bytes[] memory idDatas = new bytes[](4);
+        idDatas[0] = abi.encode("this", address(adapter));
+        idDatas[1] = familyIdData(initial.market);
+        idDatas[2] = abi.encode("collateralToken", storedCollaterals[0].token);
+        idDatas[3] = abi.encode("collateralToken", storedCollaterals[1].token);
+
+        vm.prank(curator);
+        realVault.decreaseAbsoluteCap(idDatas[idIndex], existing + headroom);
+
+        Offer memory next = makeRealVaultBuyOffer(30 days, headroom + 1);
+        next.group = bytes32("abs cap");
+        midnight.supplyCollateral(next.market, 0, next.maxUnits, taker);
+        midnight.supplyCollateral(next.market, 1, next.maxUnits, taker);
+        bytes32 marketId = _marketId(next.market);
+        assertEq(
+            adapter.buyerAssetsBound(marketId, next.market, address(adapter), next.callbackData),
+            headroom,
+            "abs cap headroom"
+        );
+
+        vm.expectRevert(ErrorsLib.AbsoluteCapExceeded.selector);
+        take(next);
+
+        next.maxUnits = uint128(headroom);
+        take(next);
+        assertEq(adapter.marketData(marketId).netCredit, existing + headroom, "bought the bound");
+
+        // Lowering cap below allocation gives zero bound.
+        vm.prank(curator);
+        realVault.decreaseAbsoluteCap(idDatas[idIndex], existing);
+        assertEq(adapter.buyerAssetsBound(marketId, next.market, address(adapter), next.callbackData), 0, "over cap");
+
+        // Zero absolute cap gives zero bound.
+        vm.prank(curator);
+        realVault.decreaseAbsoluteCap(idDatas[idIndex], 0);
+        assertEq(adapter.buyerAssetsBound(marketId, next.market, address(adapter), next.callbackData), 0, "zero cap");
+        next.group = bytes32("zero cap");
+        next.maxUnits = 1;
+        vm.expectRevert(ErrorsLib.ZeroAbsoluteCap.selector);
+        take(next);
+    }
+
+    function testBuyerAssetsBoundRelativeCap(uint256 relCap) public {
+        setUpRealVault();
+        relCap = bound(relCap, 0.01e18, 0.9e18);
+        bytes memory adapterIdData = abi.encode("this", address(adapter));
+        vm.prank(curator);
+        realVault.decreaseRelativeCap(adapterIdData, relCap);
+
+        uint256 totalAssets = realVault.totalAssets();
+        uint256 expectedBound = totalAssets.mulDivDown(relCap, 1e18);
+
+        Offer memory offer = makeRealVaultBuyOffer(30 days, expectedBound + 1);
+        midnight.supplyCollateral(offer.market, 0, offer.maxUnits, taker);
+        midnight.supplyCollateral(offer.market, 1, offer.maxUnits, taker);
+        bytes32 marketId = _marketId(offer.market);
+        assertEq(
+            adapter.buyerAssetsBound(marketId, offer.market, address(adapter), offer.callbackData),
+            expectedBound,
+            "rel cap headroom"
+        );
+
+        vm.expectRevert(ErrorsLib.RelativeCapExceeded.selector);
+        take(offer);
+
+        offer.maxUnits = uint128(expectedBound);
+        take(offer);
+        assertEq(adapter.marketData(marketId).netCredit, expectedBound, "bought the bound");
+    }
+
+    function testBuyerAssetsBoundRelativeCapUsesFirstTotalAssets() public {
+        setUpRealVault();
+        uint256 relCap = 0.5e18;
+        bytes memory adapterIdData = abi.encode("this", address(adapter));
+        vm.prank(curator);
+        realVault.decreaseRelativeCap(adapterIdData, relCap);
+
+        deal(address(loanToken), address(this), 10e18);
+        this.checkRelativeCapUsesFirstTotalAssets(relCap);
+    }
+
+    function checkRelativeCapUsesFirstTotalAssets(uint256 relCap) external {
+        // Accrue interest to snapshot firstTotalAssets = 10e18, then deposit another 10e18 in the same tx.
+        realVault.accrueInterest();
+        uint256 snapshot = realVault.firstTotalAssets();
+        assertEq(snapshot, 10e18, "snapshot");
+        realVault.deposit(10e18, address(this));
+        assertEq(realVault.totalAssets(), 20e18, "totalAssets increased");
+
+        uint256 expectedBound = snapshot.mulDivDown(relCap, 1e18);
+        Offer memory offer = makeRealVaultBuyOffer(30 days, expectedBound + 1);
+        midnight.supplyCollateral(offer.market, 0, offer.maxUnits, taker);
+        midnight.supplyCollateral(offer.market, 1, offer.maxUnits, taker);
+        bytes32 marketId = _marketId(offer.market);
+        assertEq(
+            adapter.buyerAssetsBound(marketId, offer.market, address(adapter), offer.callbackData),
+            expectedBound,
+            "uses firstTotalAssets"
+        );
+
+        bytes memory data = ratify([offer], signerAllocator);
+        vm.prank(taker);
+        vm.expectRevert(ErrorsLib.RelativeCapExceeded.selector);
+        midnight.take(offer, data, offer.maxUnits, taker, taker, address(0), "");
+
+        offer.maxUnits = uint128(expectedBound);
+        data = ratify([offer], signerAllocator);
+        vm.prank(taker);
+        midnight.take(offer, data, offer.maxUnits, taker, taker, address(0), "");
+        assertEq(adapter.marketData(marketId).netCredit, expectedBound, "bought the bound");
+    }
+
+    function testBuyerAssetsBoundDurationCaps(uint256 absCap, uint256 relCap) public {
+        setUpRealVault();
+        absCap = bound(absCap, 1e18, 8e18);
+        relCap = bound(relCap, 0.1e18, 0.9e18);
+
+        // Cap the 30 days duration (index 2) and set a tighter cap on 90 days (index 3) that should not affect 30 days.
+        decreaseDurationAbsoluteCap(2, absCap);
+        decreaseDurationCap(2, relCap);
+        decreaseDurationAbsoluteCap(3, 1);
+
+        uint256 expectedBound = MathLib.min(absCap, realVault.totalAssets().mulDivDown(relCap, 1e18));
+        Offer memory offer = makeRealVaultBuyOffer(30 days, expectedBound + 1);
+        midnight.supplyCollateral(offer.market, 0, offer.maxUnits, taker);
+        midnight.supplyCollateral(offer.market, 1, offer.maxUnits, taker);
+        bytes32 marketId = _marketId(offer.market);
+        assertEq(
+            adapter.buyerAssetsBound(marketId, offer.market, address(adapter), offer.callbackData),
+            expectedBound,
+            "duration cap headroom"
+        );
+
+        vm.expectRevert(
+            absCap <= realVault.totalAssets().mulDivDown(relCap, 1e18)
+                ? IMidnightAdapterBase.DurationAbsoluteCapExceeded.selector
+                : IMidnightAdapterBase.DurationRelativeCapExceeded.selector
+        );
+        take(offer);
+
+        offer.maxUnits = uint128(expectedBound);
+        take(offer);
+        assertEq(adapter.marketData(marketId).netCredit, expectedBound, "bought the bound");
+
+        // Zero duration absolute cap gives zero bound.
+        decreaseDurationAbsoluteCap(2, 0);
+        assertEq(
+            adapter.buyerAssetsBound(marketId, offer.market, address(adapter), offer.callbackData),
+            0,
+            "zero duration cap"
+        );
+        offer.group = bytes32("zero dur cap");
+        offer.maxUnits = 1;
+        vm.expectRevert(IMidnightAdapterBase.DurationZeroAbsoluteCap.selector);
+        take(offer);
+    }
+
+    function testBuyerAssetsBoundSelfFundedSharedCaps() public {
+        Offer memory initial = freshPosition(MAX_TICK);
+        uint256 credit = initial.maxUnits;
+        vm.prank(taker);
+        midnight.repay(initial.market, credit, taker, address(0), "");
+
+        // Fill adapter, family, collateral, and 7-day duration caps to exactly `credit`.
+        vm.startPrank(curator);
+        realVault.decreaseAbsoluteCap(abi.encode("this", address(adapter)), credit);
+        realVault.decreaseAbsoluteCap(familyIdData(initial.market), credit);
+        realVault.decreaseAbsoluteCap(abi.encode("collateralToken", storedCollaterals[0].token), credit);
+        realVault.decreaseAbsoluteCap(abi.encode("collateralToken", storedCollaterals[1].token), credit);
+        realVault.decreaseAbsoluteCap(durationIdData(adapter, allDurations[0]), credit);
+        realVault.decreaseAbsoluteCap(durationIdData(adapter, allDurations[1]), credit);
+        // Set a tighter cap on 30 days (index 2), which fundingMarket (7 days) is not in.
+        uint256 longerCap = credit / 2;
+        realVault.decreaseAbsoluteCap(durationIdData(adapter, allDurations[2]), longerCap);
+        vm.stopPrank();
+
+        bytes memory callbackData = abi.encode(address(adapter), abi.encode(initial.market), address(boundV1));
+
+        // Rolling to a shorter maturity (6 days): all shared ids and 1-day duration are freed, so full credit is available.
+        Offer memory shorter = fundedDurationOffer(6 days, credit);
+        shorter.callbackData = callbackData;
+        assertEq(
+            adapter.buyerAssetsBound(_marketId(shorter.market), shorter.market, address(adapter), callbackData),
+            credit,
+            "shorter roll frees shared caps"
+        );
+
+        // Rolling to a longer maturity (30 days): 30-day duration is not freed by 7-day fundingMarket.
+        Offer memory longer = fundedDurationOffer(30 days, longerCap + 1);
+        longer.callbackData = callbackData;
+        assertEq(
+            adapter.buyerAssetsBound(_marketId(longer.market), longer.market, address(adapter), callbackData),
+            longerCap,
+            "longer roll bounded by unfreed duration cap"
+        );
+
+        vm.expectRevert(IMidnightAdapterBase.DurationAbsoluteCapExceeded.selector);
+        take(longer);
+
+        longer.maxUnits = uint128(longerCap);
+        take(longer);
+        assertEq(adapter.marketData(_marketId(longer.market)).netCredit, longerCap, "bought longer bound");
+
+        // Over-cap on a shared id gives zero bound even when self-funded.
+        vm.prank(curator);
+        realVault.decreaseAbsoluteCap(abi.encode("this", address(adapter)), credit - 1);
+        assertEq(
+            adapter.buyerAssetsBound(_marketId(shorter.market), shorter.market, address(adapter), callbackData),
+            0,
+            "over-cap shared id gives zero"
+        );
+    }
+
+    function testBuyerAssetsBoundPostMaturity() public {
+        setUpRealVault();
+        Offer memory offer = makeBuyOffer(30 days, 1e18, MAX_TICK);
+        offer.callbackData = abi.encode(address(0), bytes(""), address(boundV1));
+        vm.warp(offer.market.maturity);
+        assertEq(
+            adapter.buyerAssetsBound(_marketId(offer.market), offer.market, address(adapter), offer.callbackData),
+            0,
+            "post maturity"
         );
     }
 

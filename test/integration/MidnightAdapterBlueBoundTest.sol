@@ -363,8 +363,8 @@ contract MidnightAdapterBlueBoundTest is MorphoMarketV1IntegrationTest, IMorphoF
             midnightAdapter.buyerAssetsBound(
                 midnightMarketId, offer.market, address(midnightAdapter), offer.callbackData
             ),
-            type(uint256).max,
-            "unrecognized blue adapter returns max"
+            type(uint128).max - ALLOCATED,
+            "unrecognized blue adapter returns cap headroom"
         );
 
         _prepareAndTake(offer);
@@ -398,9 +398,113 @@ contract MidnightAdapterBlueBoundTest is MorphoMarketV1IntegrationTest, IMorphoF
                 address(midnightAdapter),
                 abi.encode(otherAdapter, fundingData, address(boundV1))
             ),
-            type(uint256).max,
-            "non-blue adapter returns max"
+            type(uint128).max - ALLOCATED,
+            "non-blue adapter returns cap headroom"
         );
+    }
+
+    function testBuyerAssetsBoundBlueSharedCollateralCap() public {
+        vm.prank(curator);
+        vault.decreaseAbsoluteCap(expectedIdData1[1], ALLOCATED);
+
+        Offer memory offer = _makeBlueBuyOffer(ALLOCATED);
+        bytes32 midnightMarketId = IdLib.toId(offer.market);
+        assertEq(
+            midnightAdapter.buyerAssetsBound(
+                midnightMarketId, offer.market, address(midnightAdapter), offer.callbackData
+            ),
+            ALLOCATED,
+            "shared collateral cap freed by Blue deallocate"
+        );
+
+        _prepareAndTake(offer);
+        assertEq(midnightAdapter.marketData(midnightMarketId).netCredit, ALLOCATED, "bought the bound");
+    }
+
+    function testBuyerAssetsBoundBlueSharedCollateralCapWithInterest(uint256 elapsed) public {
+        elapsed = bound(elapsed, 1 days, 365 days);
+        deal(address(underlyingToken), otherSupplier, 10 * ALLOCATED);
+        vm.prank(otherSupplier);
+        morpho.supply(marketParams1, 10 * ALLOCATED, 0, otherSupplier, hex"");
+        _borrowFromBlue(5 * ALLOCATED);
+        skip(elapsed);
+
+        uint256 supplyAssets = adapter.expectedSupplyAssets(Id.unwrap(MarketParamsLib.id(marketParams1)));
+        assertGt(supplyAssets, ALLOCATED, "interest accrued");
+
+        // Cap below ALLOCATED + interest drift makes any buy exceed the collateral cap.
+        vm.prank(curator);
+        vault.decreaseAbsoluteCap(expectedIdData1[1], supplyAssets - 1);
+
+        Offer memory offer = _makeBlueBuyOffer(1);
+        bytes32 midnightMarketId = IdLib.toId(offer.market);
+        assertEq(
+            midnightAdapter.buyerAssetsBound(
+                midnightMarketId, offer.market, address(midnightAdapter), offer.callbackData
+            ),
+            0,
+            "bound is zero when interest drift exceeds collateral cap"
+        );
+
+        bytes32 root = HashLib.hashPriceRatifierV1Offer(offer, address(0));
+        vm.prank(allocator);
+        priceSubRatifier.setIsRootRatified(address(midnightAdapter), root, true, allocator);
+        bytes memory ratifierData =
+            abi.encode(address(priceSubRatifier), abi.encode(root, uint256(0), new bytes32[](0), address(0)));
+        deal(address(collateralToken), taker, uint256(offer.maxUnits) * 2);
+        vm.startPrank(taker);
+        collateralToken.approve(address(midnight), type(uint256).max);
+        midnight.supplyCollateral(offer.market, 0, uint256(offer.maxUnits) * 2, taker);
+        vm.expectRevert(ErrorsLib.AbsoluteCapExceeded.selector);
+        midnight.take(offer, ratifierData, offer.maxUnits, taker, taker, address(0), "");
+        vm.stopPrank();
+
+        // Raising collateral cap to supplyAssets allows buying up to supplyAssets.
+        increaseAbsoluteCap(expectedIdData1[1], supplyAssets);
+        offer = _makeBlueBuyOffer(supplyAssets);
+        assertEq(
+            midnightAdapter.buyerAssetsBound(
+                midnightMarketId, offer.market, address(midnightAdapter), offer.callbackData
+            ),
+            supplyAssets,
+            "bound equals supplyAssets once cap covers interest drift"
+        );
+        _prepareAndTake(offer);
+        assertEq(midnightAdapter.marketData(midnightMarketId).netCredit, supplyAssets, "bought the bound");
+    }
+
+    function testBuyerAssetsBoundBlueTighterMidnightCap(uint256 cap) public {
+        cap = bound(cap, 1, ALLOCATED - 1);
+        bytes memory adapterIdData = abi.encode("this", address(midnightAdapter));
+        vm.prank(curator);
+        vault.decreaseAbsoluteCap(adapterIdData, cap);
+
+        Offer memory offer = _makeBlueBuyOffer(cap + 1);
+        bytes32 midnightMarketId = IdLib.toId(offer.market);
+        assertEq(
+            midnightAdapter.buyerAssetsBound(
+                midnightMarketId, offer.market, address(midnightAdapter), offer.callbackData
+            ),
+            cap,
+            "bound limited by Midnight adapter cap"
+        );
+
+        bytes32 root = HashLib.hashPriceRatifierV1Offer(offer, address(0));
+        vm.prank(allocator);
+        priceSubRatifier.setIsRootRatified(address(midnightAdapter), root, true, allocator);
+        bytes memory ratifierData =
+            abi.encode(address(priceSubRatifier), abi.encode(root, uint256(0), new bytes32[](0), address(0)));
+        deal(address(collateralToken), taker, uint256(offer.maxUnits) * 2);
+        vm.startPrank(taker);
+        collateralToken.approve(address(midnight), type(uint256).max);
+        midnight.supplyCollateral(offer.market, 0, uint256(offer.maxUnits) * 2, taker);
+        vm.expectRevert(ErrorsLib.AbsoluteCapExceeded.selector);
+        midnight.take(offer, ratifierData, offer.maxUnits, taker, taker, address(0), "");
+        vm.stopPrank();
+
+        offer = _makeBlueBuyOffer(cap);
+        _prepareAndTake(offer);
+        assertEq(midnightAdapter.marketData(midnightMarketId).netCredit, cap, "bought the bound");
     }
 
     function testBuyerAssetsBoundBlueMalformedData() public {

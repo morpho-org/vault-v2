@@ -101,7 +101,7 @@ On buys, the callback data of the trade selects the funding source, and allocato
 Allocators and sentinels can withdraw assets from a Midnight market of the adapter.
 
 On maker buys, the callback data also specifies an optional `IBuyerAssetsBound` contract, to which `buyerAssetsBound` forwards funding-capacity queries.
-[MidnightAdapterBoundV1](./buyerAssetsBounds/MidnightAdapterBoundV1.sol) bounds buys funded by vault idle assets, another Midnight market on the adapter, a Morpho Blue adapter, or a Morpho Vault V1 adapter.
+[MidnightAdapterBoundV1](./buyerAssetsBounds/MidnightAdapterBoundV1.sol) bounds buys by funding liquidity (vault idle assets, another Midnight market on the adapter, a Morpho Blue adapter, or a Morpho Vault V1 adapter) and by vault and duration cap headroom.
 
 ### Sub-ratifiers
 
