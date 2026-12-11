@@ -15,7 +15,6 @@ import {IIKRCompatibleEnterGate} from "./interfaces/IIKRCompatibleEnterGate.sol"
 contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
     address public immutable subGate;
     /// @dev Immutable so that adapters in markets of this gate keep in-kind redemptions. When false, adapters with an enterGateFactory cannot enter these markets.
-    /// @dev Must be true if creditOpen is true.
     bool public immutable admitEnabled;
     bool public immutable creditOpen;
     bool public immutable debtOpen;
