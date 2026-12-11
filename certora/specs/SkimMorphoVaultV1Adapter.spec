@@ -12,7 +12,7 @@ methods {
 
     // expectedSupplyAssets summarised as an uninterpreted ghost. Avoids modeling the full Morpho Blue interest accrual logic.
     // Returns an uninterpreted value for expectedSupplyAssets, parameterized by market params fields and user.
-    function _.expectedSupplyAssets(MetaMorphoHarness.MarketParams marketParams, address user) external => ghostExpectedSupply(marketParams.loanToken, marketParams.collateralToken, marketParams.oracle, marketParams.irm, marketParams.lltv, user) expect(uint256);
+    function MorphoBalancesLib.expectedSupplyAssets(address, MetaMorphoHarness.MarketParams memory marketParams, address user) internal returns (uint256) => ghostExpectedSupply(marketParams.loanToken, marketParams.collateralToken, marketParams.oracle, marketParams.irm, marketParams.lltv, user);
 
     // idToMarketParams summarised to return market params that are constrained to the hash of the given Id, ensuring consistency between Ids and their corresponding market params.
     function _.idToMarketParams(MetaMorphoHarness.Id id) external => summaryIdToMarketParams(id) expect(MetaMorphoHarness.MarketParams) ALL;
