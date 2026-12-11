@@ -7,11 +7,12 @@ methods {
     function minNetBuyRate() external returns (uint128) envfree;
     function maxNetSellRate() external returns (uint128) envfree;
     function shortfallAllowance() external returns (uint128) envfree;
+    function currentNetCredit(bytes32 marketId) internal returns (uint128) => liveNetCredit[marketId];
 }
 
-definition WAD() returns mathint = 10 ^ 18;
+persistent ghost mapping(bytes32 => uint128) liveNetCredit;
 
-definition mulDivUp(mathint x, mathint y, mathint d) returns mathint = (x * y + (d - 1)) / d;
+definition WAD() returns mathint = 10 ^ 18;
 
 // Check that a buy reverts in a forceSellable market.
 rule buyRevertsInForceSellableMarket(env e, bytes32 marketId, MidnightAdapter.Market market, uint256 paidAssets, uint256 boughtCredit, uint256 buyPendingFeeIncrease, address buyer, bytes callbackData) {
@@ -47,11 +48,11 @@ rule buyRevertsIfNetRateTooLow(env e, bytes32 marketId, MidnightAdapter.Market m
     assert lastReverted;
 }
 
-// Check that a sale in a forceSellable market reverts if its price is below minForceSellPrice.
-rule forceSaleRevertsIfPriceTooLow(env e, bytes32 marketId, MidnightAdapter.Market market, uint256 sellerAssets, uint256 soldCredit, uint256 sellPendingFeeDecrease, address seller, address receiver, bytes callbackData) {
+// Check that a sale in a forceSellable market reverts if its price is below minNetForceSellPrice.
+rule forceSaleRevertsIfNetPriceTooLow(env e, bytes32 marketId, MidnightAdapter.Market market, uint256 sellerAssets, uint256 soldCredit, uint256 sellPendingFeeDecrease, address seller, address receiver, bytes callbackData) {
     mathint soldNetCredit = soldCredit - sellPendingFeeDecrease;
     require currentContract.marketData[marketId].forceSellable, "assume the market is forceSellable";
-    require sellerAssets * WAD() < soldNetCredit * currentContract.marketData[marketId].minForceSellPrice, "assume the price is below minForceSellPrice";
+    require sellerAssets * WAD() < soldNetCredit * currentContract.marketData[marketId].minNetForceSellPrice, "assume the price is below minNetForceSellPrice";
 
     onSell@withrevert(e, marketId, market, sellerAssets, soldCredit, sellPendingFeeDecrease, seller, receiver, callbackData);
 
@@ -75,7 +76,10 @@ rule saleRevertsIfShortfallAboveAllowance(env e, bytes32 marketId, MidnightAdapt
     mathint ttm = market.maturity > e.block.timestamp ? market.maturity - e.block.timestamp : 0;
     mathint soldNetCredit = soldCredit - sellPendingFeeDecrease;
     require !currentContract.marketData[marketId].forceSellable, "assume the market is not forceSellable";
-    require mulDivUp(soldNetCredit, WAD(), WAD() + currentContract.marketData[marketId].netRate * ttm) - sellerAssets > shortfallAllowance(), "assume the shortfall exceeds shortfallAllowance";
+    mathint newNetCredit = liveNetCredit[marketId];
+    mathint discount = WAD() + currentContract.marketData[marketId].netRate * ttm;
+    mathint soldAmortizedValue = (newNetCredit + soldNetCredit) * WAD() / discount - newNetCredit * WAD() / discount;
+    require soldAmortizedValue - sellerAssets > shortfallAllowance(), "assume the shortfall exceeds shortfallAllowance";
 
     onSell@withrevert(e, marketId, market, sellerAssets, soldCredit, sellPendingFeeDecrease, seller, receiver, callbackData);
 

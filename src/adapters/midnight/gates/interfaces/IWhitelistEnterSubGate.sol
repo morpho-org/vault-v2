@@ -1,6 +1,6 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Morpho Association
-pragma solidity >=0.5.0;
+pragma solidity >=0.8.0;
 
 import {IEnterSubGate} from "./IEnterSubGate.sol";
 
@@ -20,7 +20,7 @@ interface IWhitelistEnterSubGate is IEnterSubGate {
     error WhitelistedStatusChanged();
 
     /// EVENTS ///
-    event Constructor(address indexed creditRoleSetter, address indexed debtRoleSetter, bool creditOpen, bool debtOpen);
+    event Constructor(address indexed creditRoleSetter, address indexed debtRoleSetter);
     event SetRoleSetter(bool creditSide, address indexed newRoleSetter);
     event SetIsWhitelister(bool creditSide, address indexed account, bool newIsWhitelister);
     event SetIsWhitelisted(
@@ -37,8 +37,6 @@ interface IWhitelistEnterSubGate is IEnterSubGate {
     );
 
     /// STORAGE GETTERS ///
-    function CREDIT_OPEN() external view returns (bool);
-    function DEBT_OPEN() external view returns (bool);
     function isWhitelister(bool creditSide, address account) external view returns (bool);
     function nonces(bool creditSide, address whitelister, address account) external view returns (uint256);
     function isWhitelisted(bool creditSide, address account) external view returns (bool);

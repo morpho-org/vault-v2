@@ -11,7 +11,7 @@ import {IMorphoMarketV1AdapterV2} from "./interfaces/IMorphoMarketV1AdapterV2.so
 import {SafeERC20Lib} from "../libraries/SafeERC20Lib.sol";
 import {
     AdaptiveCurveIrmLib
-} from "../../lib/morpho-blue-irm/src/adaptive-curve-irm/libraries/periphery/AdaptiveCurveIrmLib.sol";
+} from "../../lib/morpho-blue/src/periphery/adaptive-curve-irm/libraries/AdaptiveCurveIrmLib.sol";
 
 /// @dev Morpho Blue is also known as Morpho Market V1; this adapter's name uses the latter.
 /// @dev This adapter must be used with Morpho Blue markets that are protected against inflation attacks with an initial supply. Following resource is relevant: https://docs.openzeppelin.com/contracts/5.x/erc4626#inflation-attack.
@@ -30,7 +30,6 @@ import {
 ///
 /// BURN SHARES
 /// @dev When submitting burnShares, it's recommended to put the caps of the market to zero to avoid losing more.
-/// @dev Burning shares takes time, so reactive depositors might be able to exit before the share price reduction.
 /// @dev It is possible to burn the shares of a market whose IRM reverts.
 /// @dev Burnt shares are lost forever.
 contract MorphoMarketV1AdapterV2 is IMorphoMarketV1AdapterV2 {
@@ -192,7 +191,7 @@ contract MorphoMarketV1AdapterV2 is IMorphoMarketV1AdapterV2 {
 
         emit Allocate(marketId, newAllocation, mintedShares);
 
-        // forge-lint: disable-next-item(unsafe-typecast) safe because Blue bounds the total supply of the underlying token, and allocation is less than the max total assets of the vault.
+        // forge-lint: disable-next-item(unsafe-typecast) safe because Blue bounds a market's total supply assets, and allocation is less than the max total assets of the vault.
         return (ids(marketParams), int256(newAllocation) - int256(oldAllocation));
     }
 
@@ -219,7 +218,7 @@ contract MorphoMarketV1AdapterV2 is IMorphoMarketV1AdapterV2 {
 
         emit Deallocate(marketId, newAllocation, burnedShares);
 
-        // forge-lint: disable-next-item(unsafe-typecast) safe because Blue bounds the total supply of the underlying token, and allocation is less than the max total assets of the vault.
+        // forge-lint: disable-next-item(unsafe-typecast) safe because Blue bounds a market's total supply assets, and allocation is less than the max total assets of the vault.
         return (ids(marketParams), int256(newAllocation) - int256(oldAllocation));
     }
 

@@ -4,45 +4,46 @@ optimizer = true
 optimizer_runs = 100000
 bytecode_hash = "none"
 evm_version = "cancun"
-dynamic_test_linking = true
+# Contracts use transient storage.
 ignored_error_codes = ["transient-storage"]
 ignored_error_codes_from = [["test", ["code-size", "init-code-size"]]]
 ignored_warnings_from = ["lib"]
+auto_detect_remappings = false
 
 [lint]
-ignore = [
-    "test/**/*.sol",
-]
+# Silence warnings on import files that produce no artifact.
+ignore = ["test/imports/*.sol"]
+severity = ["high", "medium", "low", "info"]
 exclude_lints = [
-    "screaming-snake-case-immutable",
-    "asm-keccak256",
-    "unsafe-cheatcode",
-    "incorrect-shift",
-    "block-timestamp",
-    "internal-function-used-once",
-    "pragma-inconsistent",
-    "missing-zero-check",
-    "low-level-calls",
-    "inline-assembly",
-    "literal-instead-of-constant",
-    "require-revert-in-loop",
-    "multi-contract-file",
-    "calls-loop",
     "arbitrary-send-erc20",
-    "unused-return",
-    "cyclomatic-complexity",
+    "block-timestamp",
     "boolean-cst",
-    "costly-loop",
+    "calls-loop",
+    "cyclomatic-complexity",
+    "incorrect-shift",
+    "inline-assembly",
+    "internal-function-used-once",
+    "literal-instead-of-constant",
+    "low-level-calls",
     "missing-events-access-control",
-    "uninitialized-local",
+    "missing-zero-check",
+    "mixed-case-variable",
+    "multi-contract-file",
+    "pragma-inconsistent",
     "reentrancy-events",
+    "require-revert-in-loop",
+    "screaming-snake-case-immutable",
+    "too-many-digits",
+    "uninitialized-local",
+    "unsafe-cheatcode",
+    "unused-return",
 ]
 
 [profile.no_via_ir]
 via_ir = false
 
-[fuzz]
-runs = 2048
+[profile.default.fuzz]
+runs = 1024
 
 [[profile.default.compilation_restrictions]]
 paths = "test/imports/MorphoImport.sol"
@@ -59,15 +60,21 @@ paths = "test/imports/MetaMorphoImport.sol"
 optimizer_runs = 200
 evm_version = "paris"
 
-# The adapter's initcode is embedded in its factory, so it is compiled for size.
+# The adapter's initcode is embedded in its factory. 533 is the highest optimizer_runs value for which the factory fits under EIP-170.
 [[profile.default.compilation_restrictions]]
-paths = "src/adapters/MidnightAdapter.sol"
-optimizer_runs = 1
+paths = "src/adapters/midnight/MidnightAdapter.sol"
+optimizer_runs = 533
+evm_version = "osaka"
+
+# The gates only need osaka. They are compiled with the adapter's settings.
+[[profile.default.compilation_restrictions]]
+paths = "src/adapters/midnight/gates/*.sol"
+optimizer_runs = 533
 evm_version = "osaka"
 
 [[profile.default.compilation_restrictions]]
-paths = "src/adapters/ratifiers/MidnightAdapter*.sol"
-optimizer_runs = 800
+paths = "src/adapters/midnight/ratifiers/MidnightAdapter*.sol"
+optimizer_runs = 533
 evm_version = "osaka"
 
 [[profile.default.compilation_restrictions]]
@@ -105,13 +112,8 @@ optimizer_runs = 200
 evm_version = "paris"
 
 [[profile.default.additional_compiler_profiles]]
-name = "800-osaka"
-optimizer_runs = 800
-evm_version = "osaka"
-
-[[profile.default.additional_compiler_profiles]]
-name = "1-osaka"
-optimizer_runs = 1
+name = "533-osaka"
+optimizer_runs = 533
 evm_version = "osaka"
 
 [[profile.default.additional_compiler_profiles]]

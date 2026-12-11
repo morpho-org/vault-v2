@@ -5,7 +5,8 @@ import "../helpers/UtilityMidnightAdapter.spec";
 
 methods {
     function multicall(bytes[]) external => HAVOC_ALL DELETE;
-    function MAX_MARKETS() external returns (uint256) envfree;
+    function maxMarkets() external returns (uint256) envfree;
+    function MAX_MAX_MARKETS() external returns (uint256) envfree;
 
     // Resolved so that strong invariants are not checked at this call, which is in the middle of market list updates.
     function _.lossFactor(bytes32) external => NONDET;
@@ -24,15 +25,25 @@ methods {
     function SafeERC20Lib.forceApproveMax(address, address) internal => NONDET;
 }
 
-// Prove that the market list has at most MAX_MARKETS entries.
+// Prove that the admission limit is at most MAX_MAX_MARKETS.
+strong invariant maxMarketsBounded()
+    maxMarkets() <= MAX_MAX_MARKETS();
+
+// Prove that the market list has at most MAX_MAX_MARKETS entries, so the uint8 index does not truncate and sums over the list cannot overflow.
 strong invariant marketIdsLengthBounded()
-    currentContract.marketIds.length <= MAX_MARKETS();
+    currentContract.marketIds.length <= MAX_MAX_MARKETS()
+    {
+        preserved {
+            requireInvariant maxMarketsBounded();
+        }
+    }
 
 // Prove that the index stored for each listed market is its position in the list.
 strong invariant marketIdsIndex()
     forall uint256 i. i < currentContract.marketIds.length => currentContract.marketData[currentContract.marketIds[i]].index == i
     {
         preserved {
+            requireInvariant maxMarketsBounded();
             requireInvariant marketIdsLengthBounded();
             requireInvariant listedHasNonZeroNetCredit();
         }

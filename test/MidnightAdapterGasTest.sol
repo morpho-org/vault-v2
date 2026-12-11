@@ -4,11 +4,15 @@ pragma solidity ^0.8.0;
 
 import {BaseTest} from "./BaseTest.sol";
 import {Vm} from "../lib/forge-std/src/Vm.sol";
-import {IMidnightAdapter, IMidnightAdapterBase, MarketData} from "../src/adapters/interfaces/IMidnightAdapter.sol";
-import {IMidnightAdapterFactory} from "../src/adapters/interfaces/IMidnightAdapterFactory.sol";
+import {
+    IMidnightAdapter,
+    IMidnightAdapterBase,
+    MarketData
+} from "../src/adapters/midnight/interfaces/IMidnightAdapter.sol";
+import {IMidnightAdapterFactory} from "../src/adapters/midnight/interfaces/IMidnightAdapterFactory.sol";
 import {
     IMidnightAdapterPriceRatifierV1
-} from "../src/adapters/ratifiers/interfaces/IMidnightAdapterPriceRatifierV1.sol";
+} from "../src/adapters/midnight/ratifiers/interfaces/IMidnightAdapterPriceRatifierV1.sol";
 import {IERC20} from "../src/interfaces/IERC20.sol";
 import {IVaultV2} from "../src/interfaces/IVaultV2.sol";
 import {SafeERC20Lib} from "../src/libraries/SafeERC20Lib.sol";
@@ -162,6 +166,9 @@ contract MidnightAdapterGasTest is BaseTest {
         setterRatifier = ISetterRatifier(deployCode("SetterRatifier.sol:SetterRatifier", abi.encode(address(midnight))));
 
         _submitAndSet(address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (90 days)));
+        _submitAndSet(
+            address(adapter), abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (adapter.MAX_MAX_MARKETS()))
+        );
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.addAdapter, (address(adapter))));
         _submitAndSet(address(vault), abi.encodeCall(IVaultV2.setIsAllocator, (address(adapter), true)));
         _submitAndSet(
@@ -180,7 +187,7 @@ contract MidnightAdapterGasTest is BaseTest {
         SafeERC20Lib.safeApprove(address(collateralToken), address(midnight), type(uint256).max);
         vm.stopPrank();
 
-        uint256 maxMarkets = adapter.MAX_MARKETS();
+        uint256 maxMarkets = adapter.maxMarkets();
         CollateralParams[] memory soldCollaterals = _soldCollaterals();
         soldCollateralIndex = _collateralIndex(soldCollaterals, address(collateralToken));
         for (uint256 i; i < soldCollaterals.length; i++) {
@@ -308,7 +315,7 @@ contract MidnightAdapterGasTest is BaseTest {
             midnight.claimableSettlementFee(address(underlyingToken)), claimableSettlementFeeBefore, "settlement fee"
         );
         assertGt(midnight.continuousFeeCredit(soldMarketId), continuousFeeCreditBefore, "continuous fee");
-        assertEq(adapter.marketIdsLength(), adapter.MAX_MARKETS() - 1, "sold market removed");
+        assertEq(adapter.marketIdsLength(), adapter.maxMarkets() - 1, "sold market removed");
         assertEq(vault.allowance(onBehalf, address(exiter)), delegatedAllowance - sharesSpent, "allowance spent");
         assertEq(underlyingToken.balanceOf(address(morpho)), soldUnits, "Morpho Blue repaid");
         assertEq(underlyingToken.balanceOf(address(exiter)), 0, "exiter balance");
@@ -459,7 +466,7 @@ contract MidnightAdapterGasTest is BaseTest {
             tick: TICK,
             group: keccak256(abi.encode("buy", market.maturity)),
             callback: address(adapter),
-            callbackData: abi.encode(address(0), ""),
+            callbackData: abi.encode(address(0), "", address(0)),
             receiverIfMakerIsSeller: address(0),
             ratifier: address(adapter),
             reduceOnly: false,
@@ -506,7 +513,13 @@ contract MidnightAdapterGasTest is BaseTest {
     }
 
     function _familyIdData(Market memory market) internal pure returns (bytes memory) {
-        return abi.encode("family", market.collateralParams, market.rcfThreshold, market.liquidatorGate);
+        return abi.encode(
+            "collateralParams/rcfThreshold/liquidatorGate/enterGate",
+            market.collateralParams,
+            market.rcfThreshold,
+            market.liquidatorGate,
+            market.enterGate
+        );
     }
 
     function _increaseCaps(bytes memory idData) internal {

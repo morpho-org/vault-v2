@@ -1,6 +1,6 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Morpho Association
-pragma solidity >=0.5.0;
+pragma solidity >=0.8.0;
 
 /// @dev Permission checks shared by every market using the enter gates of this subgate.
 interface IEnterSubGate {

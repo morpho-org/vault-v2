@@ -1,15 +1,15 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Morpho Association
 pragma solidity ^0.8.0;
 
 import {IEnterGate} from "../../lib/midnight/src/interfaces/IGate.sol";
 import {Test} from "../../lib/forge-std/src/Test.sol";
-import {WhitelistEnterSubGate} from "../../src/periphery/gates/WhitelistEnterSubGate.sol";
+import {WhitelistEnterSubGate} from "../../src/adapters/midnight/gates/WhitelistEnterSubGate.sol";
 import {
     IWhitelistEnterSubGate,
     SET_IS_WHITELISTED_TYPEHASH,
     EIP712_DOMAIN_TYPEHASH
-} from "../../src/periphery/gates/interfaces/IWhitelistEnterSubGate.sol";
+} from "../../src/adapters/midnight/gates/interfaces/IWhitelistEnterSubGate.sol";
 
 bytes constant SET_IS_WHITELISTED_TYPE =
     "SetIsWhitelisted(bool creditSide,address account,bool newIsWhitelisted,uint256 nonce,uint256 deadline)";
@@ -31,12 +31,12 @@ contract WhitelistEnterSubGateTest is Test {
         whitelister2Pk = 0xB0B;
         whitelister = vm.addr(whitelisterPk);
         whitelister2 = vm.addr(whitelister2Pk);
-        gate = _deploy(false, false);
+        gate = _deploy();
     }
 
     /// @dev Deploys a subgate where whitelister is a whitelister on both sides.
-    function _deploy(bool creditOpen, bool debtOpen) internal returns (WhitelistEnterSubGate g) {
-        g = new WhitelistEnterSubGate(creditRoleSetter, debtRoleSetter, creditOpen, debtOpen);
+    function _deploy() internal returns (WhitelistEnterSubGate g) {
+        g = new WhitelistEnterSubGate(creditRoleSetter, debtRoleSetter);
         vm.prank(creditRoleSetter);
         g.setIsWhitelister(true, whitelister, true);
         vm.prank(debtRoleSetter);
@@ -71,16 +71,12 @@ contract WhitelistEnterSubGateTest is Test {
         assertEq(gate.DOMAIN_SEPARATOR(), expected);
     }
 
-    function testConstructor(address _creditRoleSetter, address _debtRoleSetter, bool creditOpen, bool debtOpen)
-        public
-    {
+    function testConstructor(address _creditRoleSetter, address _debtRoleSetter) public {
         vm.expectEmit();
-        emit IWhitelistEnterSubGate.Constructor(_creditRoleSetter, _debtRoleSetter, creditOpen, debtOpen);
-        WhitelistEnterSubGate g = new WhitelistEnterSubGate(_creditRoleSetter, _debtRoleSetter, creditOpen, debtOpen);
+        emit IWhitelistEnterSubGate.Constructor(_creditRoleSetter, _debtRoleSetter);
+        WhitelistEnterSubGate g = new WhitelistEnterSubGate(_creditRoleSetter, _debtRoleSetter);
         assertEq(g.roleSetter(true), _creditRoleSetter);
         assertEq(g.roleSetter(false), _debtRoleSetter);
-        assertEq(g.CREDIT_OPEN(), creditOpen);
-        assertEq(g.DEBT_OPEN(), debtOpen);
         assertFalse(g.isWhitelister(true, _creditRoleSetter));
         assertFalse(g.isWhitelister(false, _debtRoleSetter));
     }
@@ -238,39 +234,6 @@ contract WhitelistEnterSubGateTest is Test {
         assertEq(gate.debtIncreaseAllowed(account), debtListed);
     }
 
-    function testOpenCreditSideLetsAnyoneIn(address account, address other) public {
-        vm.assume(account != other);
-        gate = _deploy(true, false);
-        vm.prank(whitelister);
-        gate.setIsWhitelisted(false, account, true);
-
-        assertTrue(gate.creditIncreaseAllowed(account));
-        assertTrue(gate.creditIncreaseAllowed(other));
-        // The debt side still honours its whitelist.
-        assertTrue(gate.debtIncreaseAllowed(account));
-        assertFalse(gate.debtIncreaseAllowed(other));
-    }
-
-    function testOpenDebtSideLetsAnyoneIn(address account, address other) public {
-        vm.assume(account != other);
-        gate = _deploy(false, true);
-        vm.prank(whitelister);
-        gate.setIsWhitelisted(true, account, true);
-
-        assertTrue(gate.debtIncreaseAllowed(account));
-        assertTrue(gate.debtIncreaseAllowed(other));
-        // The credit side still honours its whitelist.
-        assertTrue(gate.creditIncreaseAllowed(account));
-        assertFalse(gate.creditIncreaseAllowed(other));
-    }
-
-    function testOpenSideIgnoresWhitelist(bool creditSide, address account, bool whitelisted) public {
-        gate = _deploy(creditSide, !creditSide);
-        vm.prank(whitelister);
-        gate.setIsWhitelisted(creditSide, account, whitelisted);
-        assertTrue(creditSide ? gate.creditIncreaseAllowed(account) : gate.debtIncreaseAllowed(account));
-    }
-
     function testSetIsWhitelistedWithSig(
         bool creditSide,
         address account,
@@ -425,7 +388,7 @@ contract WhitelistEnterSubGateTest is Test {
 
         // wrong domain separator
         (v, r, s) = _sign(true, bob, true, 0, deadline, whitelisterPk);
-        WhitelistEnterSubGate otherGate = _deploy(false, false);
+        WhitelistEnterSubGate otherGate = _deploy();
         vm.expectRevert(IWhitelistEnterSubGate.InvalidSigner.selector);
         otherGate.setIsWhitelistedWithSig(true, bob, true, 0, deadline, v, r, s);
     }
@@ -549,7 +512,6 @@ contract WhitelistEnterSubGateTest is Test {
     }
 
     function testCannotServeAsEnterGate(address account) public {
-        gate = _deploy(true, true);
         vm.expectRevert();
         IEnterGate(address(gate)).canIncreaseCredit(account);
         vm.expectRevert();
