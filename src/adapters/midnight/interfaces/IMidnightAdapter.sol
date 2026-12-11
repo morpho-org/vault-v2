@@ -56,7 +56,7 @@ interface IMidnightAdapterBase is IAdapter, IBuyCallback, ISellCallback, IBuyerA
     event Take(address indexed sender);
     event WithdrawToVault(bytes32 indexed marketId, uint256 withdrawnAssets, uint256 newNetCredit);
     event ForceDeallocate(bytes32 indexed marketId, uint256 assets, uint256 newNetCredit);
-    event ForceRemove(bytes32 indexed marketId, uint256 removedNetCredit);
+    event ForceRemove(bytes32 indexed marketId, uint256 oldNetCredit);
     event Buy(
         bytes32 indexed marketId, uint256 buyerAssets, uint256 boughtNetCredit, uint256 newNetCredit, uint256 newNetRate
     );
