@@ -25,6 +25,7 @@ contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
 
     constructor(address _subGate, bool _admitEnabled, bool _creditOpen, bool _debtOpen) {
         // To avoid a misleading state.
+        // To avoid a misleading state.
         require(!_creditOpen || _admitEnabled, AdmitDisabledWithCreditOpen());
         subGate = _subGate;
         admitEnabled = _admitEnabled;
