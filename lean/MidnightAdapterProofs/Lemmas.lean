@@ -60,6 +60,21 @@ lemma mulDivUp_le_of_le {sf i I : ℕ} (hI : 0 < I) (h : sf ≤ I) : mulDivUp sf
 lemma mulDivUp_zero_left (y d : ℕ) (hd : 0 < d) : mulDivUp y 0 d = 0 := by
   unfold mulDivUp; simp; omega
 
+/-- The actual net credit after withdrawal is obtained by subtracting at most the assets withdrawn
+and at most the starting net credit. -/
+theorem netCreditAfterWithdraw_bounds {credit pendingFee assets : ℕ}
+    (hFee : pendingFee ≤ credit) (hAssets : assets ≤ credit) :
+    ∃ decrease ≤ credit - pendingFee, decrease ≤ assets ∧
+      netCreditAfterWithdraw credit pendingFee assets = credit - pendingFee - decrease := by
+  have hRelease : (if 0 < credit then mulDivUp pendingFee assets credit else 0) ≤ assets := by
+    split_ifs with hCredit
+    · exact mulDivUp_le_of_le hCredit hFee
+    · omega
+  refine ⟨credit - pendingFee - netCreditAfterWithdraw credit pendingFee assets, by omega, ?_⟩
+  unfold netCreditAfterWithdraw
+  dsimp only
+  omega
+
 /-! ## Sums -/
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -88,7 +103,7 @@ omit [Fintype ι] in
 omit [Fintype ι] in
 @[simp] lemma recordBuy_ttm (s : State ι) (m : ι) (a b : ℕ) : (recordBuy s m a b).ttm = s.ttm := rfl
 omit [Fintype ι] in
-@[simp] lemma withdraw_idle (s : State ι) (m : ι) (a : ℕ) : (withdrawState s m a).idle = s.idle + a := rfl
+@[simp] lemma withdraw_idle (s : State ι) (m : ι) (a d : ℕ) : (withdrawState s m a d).idle = s.idle + a := rfl
 
 /-- Recording a buy increases the adapter's value by at least `buyerAssets`. -/
 theorem realAssets_recordBuy (s : State ι) (m : ι) (buyerAssets boughtNetCredit : ℕ)
@@ -119,16 +134,17 @@ theorem realAssets_buy (s : State ι) (m : ι) (buyerAssets boughtNetCredit : �
   simp only [recordBuy_idle] at *
   omega
 
-theorem realAssets_withdraw (s : State ι) (m : ι) (assets : ℕ) (h : assets ≤ s.netCredit m) :
-    realAssets s ≤ realAssets (withdrawState s m assets) := by
+theorem realAssets_withdraw (s : State ι) (m : ι) (assets netCreditDecrease : ℕ)
+    (hCredit : netCreditDecrease ≤ s.netCredit m) (hAssets : netCreditDecrease ≤ assets) :
+    realAssets s ≤ realAssets (withdrawState s m assets netCreditDecrease) := by
   unfold realAssets withdrawState
   have := sum_le_sum_add (f := fun i => amortizedValue (s.netCredit i) (s.netRate i) (s.ttm i))
-    (g := fun i => amortizedValue (Function.update s.netCredit m (s.netCredit m - assets) i) (s.netRate i) (s.ttm i))
+    (g := fun i => amortizedValue (Function.update s.netCredit m (s.netCredit m - netCreditDecrease) i) (s.netRate i) (s.ttm i))
     m assets (by intro i hi; simp [Function.update_of_ne hi])
     (by
       simp only [Function.update_self]
-      have := amortizedValue_sub_le (s.netRate m) (s.ttm m) h
-      have := mulDivUp_le_self assets (s.netRate m) (s.ttm m)
+      have := amortizedValue_sub_le (s.netRate m) (s.ttm m) hCredit
+      have := mulDivUp_le_self netCreditDecrease (s.netRate m) (s.ttm m)
       omega)
   dsimp only
   omega
@@ -136,17 +152,16 @@ theorem realAssets_withdraw (s : State ι) (m : ι) (assets : ℕ) (h : assets �
 theorem realAssets_recordForceDeallocate (s : State ι) (m : ι) (assets soldNetCredit : ℕ)
     (hSold : soldNetCredit ≤ s.netCredit m) (hAssets : soldNetCredit ≤ assets) :
     realAssets s ≤ realAssets (recordForceDeallocate s m assets soldNetCredit) := by
-  have h := realAssets_withdraw s m soldNetCredit hSold
-  unfold realAssets withdrawState recordForceDeallocate at *
-  dsimp only at *
-  omega
+  exact realAssets_withdraw s m assets soldNetCredit hSold hAssets
 
-theorem realAssets_selfFundedBuy (s : State ι) (m fundingMarket : ι) (buyerAssets boughtNetCredit : ℕ)
+theorem realAssets_selfFundedBuy (s : State ι) (m fundingMarket : ι)
+    (buyerAssets boughtNetCredit netCreditDecrease : ℕ)
     (hBuyAtLoss : buyerAssets ≤ boughtNetCredit)
-    (hWithdrawable : buyerAssets ≤ (recordBuy s m buyerAssets boughtNetCredit).netCredit fundingMarket) :
-    realAssets s ≤ realAssets (selfFundedBuyState s m fundingMarket buyerAssets boughtNetCredit) := by
+    (hCredit : netCreditDecrease ≤ (recordBuy s m buyerAssets boughtNetCredit).netCredit fundingMarket)
+    (hAssets : netCreditDecrease ≤ buyerAssets) :
+    realAssets s ≤ realAssets (selfFundedBuyState s m fundingMarket buyerAssets boughtNetCredit netCreditDecrease) := by
   have h1 := realAssets_recordBuy s m buyerAssets boughtNetCredit hBuyAtLoss
-  have h2 := realAssets_withdraw _ fundingMarket buyerAssets hWithdrawable
+  have h2 := realAssets_withdraw _ fundingMarket buyerAssets netCreditDecrease hCredit hAssets
   unfold realAssets selfFundedBuyState at *
   simp only [withdraw_idle, recordBuy_idle] at *
   unfold withdrawState at *
@@ -189,7 +204,6 @@ lemma sum_cutoff_ge (inc : ι → ℕ) (sf : ℕ) (h : sf ≤ ∑ i, inc i) :
 /-- A sale outside forceSellable markets doesn't decrease the vault's real assets. `hShortfall` is
 `onSell`'s `require(shortfall <= totalInterest, ShortfallTooHigh())`. -/
 theorem realAssets_sell (s : State ι) (m : ι) (sellerAssets soldNetCredit : ℕ)
-    (hSold : soldNetCredit ≤ s.netCredit m)
     (hShortfall : let netCredit := Function.update s.netCredit m (s.netCredit m - soldNetCredit)
       shortfall s m sellerAssets soldNetCredit
         ≤ ∑ i, (netCredit i - amortizedValue (netCredit i) (s.netRate i) (s.ttm i))) :
@@ -203,9 +217,7 @@ theorem realAssets_sell (s : State ι) (m : ι) (sellerAssets soldNetCredit : �
     apply sum_le_sum_add m
     · intro i hi; simp [hv, hc', Function.update_of_ne hi]
     · simp only [hv, hc', Function.update_self]
-      have := amortizedValue_sub_le (s.netRate m) (s.ttm m) hSold
-      have : mulDivUp soldNetCredit WAD (WAD + s.netRate m * s.ttm m) ≤ sellerAssets + sf := by
-        simp only [hsf, shortfall]; omega
+      simp only [hsf, shortfall]
       omega
   by_cases hpos : 0 < sf
   · have hSI : sf ≤ I := hShortfall

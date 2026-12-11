@@ -3,17 +3,17 @@ import Mathlib
 /-!
 # Adapter operations don't decrease the vault's real assets
 
-Model of a VaultV2 whose only adapter is a MidnightAdapter, with no bad debt in any market (`lossFactor == 0`, so `realAssets` reads the stored net credit and Midnight's net credit moves only by the traded amounts).
+Model of a VaultV2 whose only adapter is a MidnightAdapter, with no bad debt in any market (`lossFactor == 0`, so `realAssets` reads the stored net credit and fee accrual leaves net credit unchanged).
 Arithmetic uses unbounded integers with the contracts' exact rounding.
 Public modeled operations return `none` for the encoded reverting conditions and `some` for successful state transitions.
 The theorems cover every non-reverting modeled call, subject to the stated scope and accounting assumptions.
-Other authorization, configuration, token, liquidity and overflow checks are outside this state abstraction.
+Other authorization, configuration (including market, rate, shortfall allowance and allocation caps), token, liquidity and overflow checks are outside this state abstraction.
 Loan tokens are not tracked, so `LoanAssetMismatch` is outside the model.
 Sales in forceSellable markets and `forceRemove` are excluded: `forceRemove` zeroes net credit and deallocates, lowering the share price by design.
 The `*State` helpers describe only successful arithmetic transitions.
 
 Time is fixed within a transaction, so each market has a fixed time to maturity `ttm`.
-Adapter `allocate` is a no-op, setters and `skim` leave the modeled fields unchanged, and `take` routes through `onBuy` or `onSell`.
+Adapter `allocate` only reports allocation changes to the vault, which are not tracked. Setters and `skim` leave the modeled fields unchanged, and `take` routes through `onBuy` or `onSell`.
 `skim` can transfer even the asset token from the adapter, but not the vault's idle balance, and adapter-held tokens are not counted by `realAssets`.
 -/
 
@@ -79,60 +79,68 @@ def realAssets (s : State ι) : ℕ := s.idle + ∑ i, amortizedValue (s.netCred
 def newTotalAssets (s : State ι) : ℕ :=
   min (realAssets s) (s.totalAssets + mulDivDown (s.totalAssets * s.elapsed) s.maxRate WAD)
 
+def buyTarget (s : State ι) (m : ι) (buyerAssets : ℕ) : ℕ :=
+  amortizedValue (s.netCredit m) (s.netRate m) (s.ttm m) + buyerAssets
+
 /-- `onBuy` outside forceDeallocate, adapter side: `boughtNetCredit` is added to the market's net credit, and the market's rate is reset so that it is worth its pre-buy value plus `buyerAssets`. -/
 def recordBuy (s : State ι) (m : ι) (buyerAssets boughtNetCredit : ℕ) : State ι :=
   let newNetCredit := s.netCredit m + boughtNetCredit
-  let newAmortizedValue := amortizedValue (s.netCredit m) (s.netRate m) (s.ttm m) + buyerAssets
   { s with
     netCredit := Function.update s.netCredit m newNetCredit
     netRate := if 0 < newNetCredit then
-        Function.update s.netRate m (netRate newNetCredit newAmortizedValue (s.ttm m))
+        Function.update s.netRate m (netRate newNetCredit (buyTarget s m buyerAssets) (s.ttm m))
       else s.netRate }
 
 /-- A buy funded from the vault's idle assets (`fundingAdapter == address(0)`).
-`onBuy` accrues at `MidnightAdapter.sol:549` using pre-buy credit and rate (`536-537,798-799`).
-The later `allocateInternal` accrual (`VaultV2.sol:542`) reuses `firstTotalAssets` (`627`). -/
+`onBuy` accrues using pre-buy credit and rate via `inProgressBuy*` in `realAssets`.
+The later `allocateInternal` accrual is unchanged when the first accrual is cached. -/
 def buyState (s : State ι) (m : ι) (buyerAssets boughtNetCredit : ℕ) : State ι :=
   { recordBuy s m buyerAssets boughtNetCredit with
     idle := s.idle - buyerAssets
     totalAssets := newTotalAssets s
     elapsed := 0 }
 
-/-- `withdrawToVault`: Midnight withdraws `assets` of matured or repaid credit, which the vault pulls.
-Used by `deallocate` and by self-funded buys.
-Neither `MidnightAdapter.sol:683-702` nor `VaultV2.deallocateInternal` (`567-585`) accrues. -/
-def withdrawState (s : State ι) (m : ι) (assets : ℕ) : State ι :=
+/-- Net credit left by `Midnight.withdraw` after proportional pending-fee release.
+`credit` and `pendingFee` are taken after position accrual, which preserves net credit without bad debt. -/
+def netCreditAfterWithdraw (credit pendingFee assets : ℕ) : ℕ :=
+  let feeDecrease := if 0 < credit then mulDivUp pendingFee assets credit else 0
+  (credit - assets) - (pendingFee - feeDecrease)
+
+/-- `withdrawToVault` pulls `assets` into the vault and reduces net credit only after accounting for fee release.
+Used by `deallocate` and by self-funded buys. Neither this path nor `VaultV2.deallocateInternal` accrues. -/
+def withdrawState (s : State ι) (m : ι) (assets netCreditDecrease : ℕ) : State ι :=
   { s with
     idle := s.idle + assets
-    netCredit := Function.update s.netCredit m (s.netCredit m - assets) }
+    netCredit := Function.update s.netCredit m (s.netCredit m - netCreditDecrease) }
 
 /-- The adapter's `forceDeallocate` branch, including the vault pulling `assets`, before the penalty exit.
-The sender funds `assets + settlementFee`, and no rate update or `onSell` runs.
-In `lib/midnight/src/Midnight.sol:371-377,399-400`, seller credit decreases by at most the units passed to `take`, while pending-fee reduction offsets that loss.
-The adapter passes `assets` as units at tick 0 in `src/adapters/MidnightAdapter.sol:417-450`.
-With no bad debt, fee accrual subtracts the same amount from credit and pending fee (`Midnight.sol:805-816`), so the net-credit loss is at most `assets`.
+The sender funds `assets + settlementFee`, and no sell rate reset or `onSell` runs.
+The adapter passes `assets` as units in a reduce-only maker sell at tick 0.
+In `Midnight.take`, seller credit decreases by the units, while proportional pending-fee release offsets that loss.
+With no bad debt, fee accrual subtracts the same amount from credit and pending fee, so the net-credit loss is at most `assets`.
 The theorem retains this bound as `soldNetCredit ≤ assets`. -/
 def recordForceDeallocate (s : State ι) (m : ι) (assets soldNetCredit : ℕ) : State ι :=
-  { s with
-    idle := s.idle + assets
-    netCredit := Function.update s.netCredit m (s.netCredit m - soldNetCredit) }
+  withdrawState s m assets soldNetCredit
 
 /-- A self-funded buy (`fundingAdapter == address(this)`) records the buy, withdraws from the funding market, and pays `buyerAssets` from the vault.
-The pre-buy accrual at `MidnightAdapter.sol:549` precedes the funding withdrawal (`552-555`), and the later allocation reuses the cached accrual. -/
-def selfFundedBuyState (s : State ι) (m fundingMarket : ι) (buyerAssets boughtNetCredit : ℕ) : State ι :=
-  let s₁ := withdrawState (recordBuy s m buyerAssets boughtNetCredit) fundingMarket buyerAssets
+The pre-buy accrual precedes the funding withdrawal. -/
+def selfFundedBuyState (s : State ι) (m fundingMarket : ι)
+    (buyerAssets boughtNetCredit netCreditDecrease : ℕ) : State ι :=
+  let s₁ := withdrawState (recordBuy s m buyerAssets boughtNetCredit) fundingMarket buyerAssets netCreditDecrease
   { s₁ with
     idle := s₁.idle - buyerAssets
     totalAssets := newTotalAssets s
     elapsed := 0 }
 
-/-- Shortfall of a sale, as in `onSell`. -/
+/-- `onSell` subtracts the proceeds from the difference of the separately rounded pre- and post-sale values. -/
 def shortfall (s : State ι) (m : ι) (sellerAssets soldNetCredit : ℕ) : ℕ :=
-  mulDivUp soldNetCredit WAD (WAD + s.netRate m * s.ttm m) - sellerAssets
+  let before := amortizedValue (s.netCredit m) (s.netRate m) (s.ttm m)
+  let after := amortizedValue (s.netCredit m - soldNetCredit) (s.netRate m) (s.ttm m)
+  before - after - sellerAssets
 
 /-- `onSell` in a market that is not forceSellable: the vault receives `sellerAssets` for `soldNetCredit`; if the sale has a shortfall, visited markets' rates are reduced so that their amortized values grow by their shares (rounded up) of the shortfall, in proportion to their remaining interest.
 Markets are visited in index order, stopping once the realized increase covers the shortfall.
-`onSell` ends with `deallocate` (`MidnightAdapter.sol:668-673`), whose vault path (`VaultV2.sol:567-585`) does not accrue. -/
+`onSell` ends with `deallocate`, whose vault path does not accrue. -/
 def sellState [LinearOrder ι] (s : State ι) (m : ι) (sellerAssets soldNetCredit : ℕ) : State ι :=
   let remainingNetCredit := Function.update s.netCredit m (s.netCredit m - soldNetCredit)
   let sf := shortfall s m sellerAssets soldNetCredit
@@ -159,7 +167,7 @@ def sharePrice (s : State ι) : ℚ :=
 def previewWithdraw (s : State ι) (assets : ℕ) : ℕ :=
   mulDivUp assets (s.totalSupply + s.virtualShares) (newTotalAssets s + 1)
 
-/-- Accrual followed by the penalty withdrawal to the vault itself (`src/VaultV2.sol:750-798`).
+/-- Accrual followed by the penalty withdrawal to the vault itself.
 `s` is the post-deallocation state, and the self-transfer leaves `realAssets` unchanged.
 If `exit` needs liquidity, assume its extra deallocation preserves this value; this is exact for matured or fully repaid credit withdrawn at face value.
 `penaltyExit` checks sufficient total assets and supply, while positive virtual shares remain a constructor invariant. -/
@@ -170,35 +178,35 @@ def penaltyExitState (s : State ι) (penalty : ℕ) : State ι :=
     elapsed := 0 }
 
 /-- Force deallocation followed by accrual and the penalty-share burn.
-`VaultV2.sol:794-796` deallocates first, then `withdraw` accrues (`751`) and burns penalty shares (`780-781`).
-`accrueInterest` stores the accrued assets and resets `lastUpdate` at `VaultV2.sol:610-618`. -/
+`VaultV2.forceDeallocate` deallocates first, then `withdraw` accrues and burns penalty shares.
+`accrueInterest` stores the accrued assets and resets `lastUpdate`. -/
 def forceDeallocateState (s : State ι) (m : ι) (assets soldNetCredit penalty : ℕ) : State ι :=
   penaltyExitState (recordForceDeallocate s m assets soldNetCredit) penalty
 
-/-- A buy succeeds only when its loss check and idle-funded transfer succeed.
-`ForceRemoved` reverts at `src/adapters/MidnightAdapter.sol:510`.
-`BuyAtLoss` reverts at `src/adapters/MidnightAdapter.sol:513`.
-The transfer of `buyerAssets` fails with insufficient idle assets at `src/VaultV2.sol:544`. -/
+/-- `onBuy` rejects buying at or after maturity, a force-removed market, and a buy at a loss.
+Only the positive-new-credit branch resets the rate and needs a nonzero denominator. -/
+abbrev buyAllowed (s : State ι) (m : ι) (buyerAssets boughtNetCredit : ℕ) : Prop :=
+  s.forceRemoved m = false ∧ buyerAssets ≤ boughtNetCredit ∧ 0 < s.ttm m ∧
+    (0 < s.netCredit m + boughtNetCredit → 0 < buyTarget s m buyerAssets * s.ttm m)
+
+/-- The idle-funded transfer also needs enough idle assets. -/
 def buy (s : State ι) (m : ι) (buyerAssets boughtNetCredit : ℕ) : Option (State ι) :=
-  if s.forceRemoved m = false ∧ buyerAssets ≤ boughtNetCredit ∧ buyerAssets ≤ s.idle then
+  if buyAllowed s m buyerAssets boughtNetCredit ∧ buyerAssets ≤ s.idle then
     some (buyState s m buyerAssets boughtNetCredit)
   else none
 
-/-- A withdrawal succeeds only when its modeled credit subtraction is defined.
-`ForceRemoved` reverts at `src/adapters/MidnightAdapter.sol:691`.
-Midnight's actual checked subtraction requires `units ≤ credit` at `lib/midnight/src/Midnight.sol:486`.
-The modeled `assets ≤ netCredit` condition is stronger, so this abstraction covers fewer withdrawal cases. -/
-def withdraw (s : State ι) (m : ι) (assets : ℕ) : Option (State ι) :=
-  if s.forceRemoved m = false ∧ assets ≤ s.netCredit m then some (withdrawState s m assets) else none
+/-- `withdrawToVault` rejects force-removed markets. The abstract decrease is bounded by both
+the withdrawn assets and starting net credit; the withdrawn assets can exceed net credit. -/
+def withdraw (s : State ι) (m : ι) (assets netCreditDecrease : ℕ) : Option (State ι) :=
+  if s.forceRemoved m = false ∧ netCreditDecrease ≤ s.netCredit m ∧ netCreditDecrease ≤ assets then
+    some (withdrawState s m assets netCreditDecrease)
+  else none
 
-/-- A self-funded buy propagates the funding withdrawal's revert.
-`ForceRemoved` on the bought market reverts at `src/adapters/MidnightAdapter.sol:510`; the funding market is checked by `withdraw` at `691`.
-`BuyAtLoss` reverts at `src/adapters/MidnightAdapter.sol:513`.
-The funding withdrawal at `MidnightAdapter.sol:554` uses the stronger modeled check documented by `withdraw`. -/
+/-- A self-funded buy rejects same-market funding and propagates the funding withdrawal's revert. -/
 def selfFundedBuy (s : State ι) (m fundingMarket : ι)
-    (buyerAssets boughtNetCredit : ℕ) : Option (State ι) := do
-  if s.forceRemoved m = false ∧ buyerAssets ≤ boughtNetCredit then
-    let s₁ ← withdraw (recordBuy s m buyerAssets boughtNetCredit) fundingMarket buyerAssets
+    (buyerAssets boughtNetCredit netCreditDecrease : ℕ) : Option (State ι) := do
+  if buyAllowed s m buyerAssets boughtNetCredit ∧ fundingMarket ≠ m then
+    let s₁ ← withdraw (recordBuy s m buyerAssets boughtNetCredit) fundingMarket buyerAssets netCreditDecrease
     pure { s₁ with
       idle := s₁.idle - buyerAssets
       totalAssets := newTotalAssets s
@@ -206,9 +214,8 @@ def selfFundedBuy (s : State ι) (m fundingMarket : ι)
   else none
 
 /-- A sale succeeds only when credit remains nonnegative and the shortfall can be covered.
-`ForceRemoved` reverts at `src/adapters/MidnightAdapter.sol:607`.
-Seller credit is checked when reduced in `lib/midnight/src/Midnight.sol:400`; the model excludes debt-increasing sales.
-`ShortfallTooHigh` checks `shortfall ≤ totalInterest` at `src/adapters/MidnightAdapter.sol:644`, using post-sale net credits (`634-642`).
+The model excludes debt-increasing sales; `isRatified` requires maker sells to be reduce-only.
+`ShortfallTooHigh` checks `shortfall ≤ totalInterest` using post-sale net credits.
 The on-chain check runs only for positive shortfall; for zero shortfall it holds automatically. -/
 def sell [LinearOrder ι] (s : State ι) (m : ι)
     (sellerAssets soldNetCredit : ℕ) : Option (State ι) :=
@@ -228,10 +235,8 @@ def penaltyExit (s : State ι) (penalty : ℕ) : Option (State ι) :=
     some (penaltyExitState s penalty)
   else none
 
-/-- Force deallocation propagates the penalty exit's checked-subtraction reverts.
-`ForceRemoved` reverts at `src/adapters/MidnightAdapter.sol:416`.
-The reduce-only take at `src/adapters/MidnightAdapter.sol:429,450` rejects seller debt increases at `lib/midnight/src/Midnight.sol:380-382`.
-The model checks the resulting net-credit decrease against the starting net credit. -/
+/-- Force deallocation rejects force-removed markets and propagates the penalty exit's checked-subtraction reverts.
+The reduce-only take rejects seller debt increases. The model checks the net-credit decrease against the starting net credit. -/
 def forceDeallocate (s : State ι) (m : ι)
     (assets soldNetCredit penalty : ℕ) : Option (State ι) :=
   if s.forceRemoved m = false ∧ soldNetCredit ≤ s.netCredit m then

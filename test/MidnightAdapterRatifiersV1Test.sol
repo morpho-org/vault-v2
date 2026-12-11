@@ -9,14 +9,16 @@ import {TickLib, MAX_TICK} from "../lib/midnight/src/libraries/TickLib.sol";
 import {HashLib} from "../lib/midnight/src/ratifiers/libraries/HashLib.sol";
 import {Signature} from "../lib/midnight/src/ratifiers/interfaces/IEcrecoverRatifier.sol";
 import {SET_IS_ROOT_RATIFIED_SUCCESS} from "../lib/midnight/src/ratifiers/interfaces/IRatifiersV1Common.sol";
-import {MidnightAdapterPriceRatifierV1} from "../src/adapters/ratifiers/MidnightAdapterPriceRatifierV1.sol";
-import {MidnightAdapterRateRatifierV1} from "../src/adapters/ratifiers/MidnightAdapterRateRatifierV1.sol";
+import {MidnightAdapterPriceRatifierV1} from "../src/adapters/midnight/ratifiers/MidnightAdapterPriceRatifierV1.sol";
+import {MidnightAdapterRateRatifierV1} from "../src/adapters/midnight/ratifiers/MidnightAdapterRateRatifierV1.sol";
 import {
     IMidnightAdapterPriceRatifierV1,
     EIP712_DOMAIN_TYPEHASH
-} from "../src/adapters/ratifiers/interfaces/IMidnightAdapterPriceRatifierV1.sol";
-import {IMidnightAdapterRateRatifierV1} from "../src/adapters/ratifiers/interfaces/IMidnightAdapterRateRatifierV1.sol";
-import {IMidnightAdapter, IMidnightAdapterBase} from "../src/adapters/interfaces/IMidnightAdapter.sol";
+} from "../src/adapters/midnight/ratifiers/interfaces/IMidnightAdapterPriceRatifierV1.sol";
+import {
+    IMidnightAdapterRateRatifierV1
+} from "../src/adapters/midnight/ratifiers/interfaces/IMidnightAdapterRateRatifierV1.sol";
+import {IMidnightAdapter, IMidnightAdapterBase} from "../src/adapters/midnight/interfaces/IMidnightAdapter.sol";
 import {ERC20Mock} from "./mocks/ERC20Mock.sol";
 import {OracleMock} from "../lib/morpho-blue/test/mocks/OracleMock.sol";
 import {IdLib} from "../lib/midnight/src/libraries/IdLib.sol";
@@ -577,6 +579,8 @@ contract MidnightAdapterRateRatifierV1IntegrationTest is Test {
         vault.setAbsoluteCap(durationId, type(uint128).max);
         adapter.submit(abi.encodeCall(IMidnightAdapterBase.increaseMaxTtm, (30 days)));
         adapter.increaseMaxTtm(30 days);
+        adapter.submit(abi.encodeCall(IMidnightAdapterBase.increaseMaxMarkets, (256)));
+        adapter.increaseMaxMarkets(256);
         MidnightAdapterRateRatifierV1 ratifier = new MidnightAdapterRateRatifierV1();
         adapter.setIsSubRatifier(address(ratifier), true);
         deal(address(loanToken), address(vault), 1e24);
@@ -613,6 +617,7 @@ contract MidnightAdapterRateRatifierV1IntegrationTest is Test {
         assertGt(netCreditBefore, 0, "position opened");
 
         offer.buy = false;
+        offer.reduceOnly = true;
         offer.receiverIfMakerIsSeller = address(adapter);
         offer.group = bytes32("sell");
         offer.tick = MAX_TICK;
@@ -622,7 +627,7 @@ contract MidnightAdapterRateRatifierV1IntegrationTest is Test {
     }
 
     function take(IMidnight midnight, MidnightAdapterRateRatifierV1 ratifier, Offer memory offer) internal {
-        offer.callbackData = offer.buy ? abi.encode(address(0), bytes("")) : bytes("");
+        offer.callbackData = offer.buy ? abi.encode(address(0), bytes(""), address(0)) : bytes("");
         uint256 rate = 1e9;
         bytes32 root = HashLib.hashRateRatifierV1Offer(offer, rate, address(this));
         ratifier.setIsRootRatified(offer.maker, root, true, address(this));

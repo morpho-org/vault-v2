@@ -21,8 +21,8 @@ def SharePriceBuy : Prop :=
 
 /-- A self-funded buy doesn't decrease the share price. -/
 def SharePriceSelfFundedBuy : Prop :=
-  ∀ (s : State ι) (m fundingMarket : ι) (buyerAssets boughtNetCredit : ℕ) (s' : State ι),
-    selfFundedBuy s m fundingMarket buyerAssets boughtNetCredit = some s' →
+  ∀ (s : State ι) (m fundingMarket : ι) (buyerAssets boughtNetCredit netCreditDecrease : ℕ) (s' : State ι),
+    selfFundedBuy s m fundingMarket buyerAssets boughtNetCredit netCreditDecrease = some s' →
     sharePrice s ≤ sharePrice s'
 
 /-- A sale in a market that isn't forceSellable doesn't decrease the share price. -/
@@ -33,8 +33,8 @@ def SharePriceSell [LinearOrder ι] : Prop :=
 
 /-- Withdrawing credit to the vault doesn't decrease the share price. -/
 def SharePriceWithdraw : Prop :=
-  ∀ (s : State ι) (m : ι) (assets : ℕ) (s' : State ι),
-    withdraw s m assets = some s' →
+  ∀ (s : State ι) (m : ι) (assets netCreditDecrease : ℕ) (s' : State ι),
+    withdraw s m assets netCreditDecrease = some s' →
     sharePrice s ≤ sharePrice s'
 
 /-- Force deallocation, including accrual and the penalty exit, doesn't decrease the share price.
