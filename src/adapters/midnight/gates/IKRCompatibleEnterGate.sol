@@ -44,7 +44,7 @@ contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
     }
 
     /// @dev Transiently allow an account to increase credit in any market using this gate.
-    /// @dev The caller must only sell credit it holds, check the buyer holds its vault's shares, and clear admission in its own sale's buyer callback before token transfers.
+    /// @dev The caller must only sell credit it holds, check the user holds its vault's shares, and clear admission in its own sale's buyer callback before token transfers.
     function admit(address user, address adapterFactory) external {
         require(admitEnabled, AdmitDisabled());
         require(
@@ -55,7 +55,7 @@ contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
         emit Admit(msg.sender, user, adapterFactory);
     }
 
-    /// @dev Clear the admission, should be called from the buyer callback of the buyer's take.
+    /// @dev Clear the admission, should be called from the buyer callback of the sale to the admitted user.
     function unadmit() external {
         admitted = address(0);
     }
