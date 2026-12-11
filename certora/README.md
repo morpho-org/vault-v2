@@ -64,6 +64,7 @@ Adapters report stable ids and keep the vault's allocation accounting aligned wi
 - [`RatesMidnightAdapter.spec`](specs/RatesMidnightAdapter.spec) checks the Midnight adapter's guardrails: buys respect `maxTtm` and `minNetBuyRate` and are rejected in forceSellable markets, and sales respect `maxNetSellRate` and `shortfallAllowance`, or `minNetForceSellPrice` in forceSellable markets.
 - [`ForceRemoveMidnightAdapter.spec`](specs/ForceRemoveMidnightAdapter.spec) checks the Midnight adapter's force removal: a force removed market has a zero stored net credit, and buys, sales, withdrawals and force deallocations of this market revert.
   It assumes that external calls do not reenter the adapter, which in particular requires the enter gate's `admit` and `unadmit` not to reenter it during force deallocations.
+- [`SlippageMorphoMarketV1AdapterV2.spec`](specs/SlippageMorphoMarketV1AdapterV2.spec) checks that allocation mints the adapter at least one share per deposited asset, reverting when Blue's share price is above one, and that deallocation burns exactly the shares the withdrawn assets convert to, rounded up at the market's share price.
 
 ## Caps and configuration delays
 
