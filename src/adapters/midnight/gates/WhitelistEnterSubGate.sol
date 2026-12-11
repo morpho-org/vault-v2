@@ -11,8 +11,6 @@ import {
 /// @dev This subgate restricts which accounts can increase their credit or debt in the markets of the enter gates that use it.
 /// @dev Each side (credit, debt) has one whitelist for all these markets.
 /// @dev Each side has its own role setter and whitelisters.
-/// @dev It does not prevent accounts from exiting the market.
-/// @dev Use this contract through an enter gate, which can open a side or add admissions on top of these checks.
 /// @dev If block.chainid changes (hard fork), the EIP-712 domain separator changes and previously signed messages are no longer valid.
 contract WhitelistEnterSubGate is IWhitelistEnterSubGate {
     /// STORAGE ///
