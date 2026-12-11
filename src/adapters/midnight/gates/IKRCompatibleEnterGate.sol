@@ -9,12 +9,12 @@ import {IIKRCompatibleEnterGate} from "./interfaces/IIKRCompatibleEnterGate.sol"
 /// @dev Uses a subgate and allows temporary admission to increase credit during forceDeallocate.
 /// @dev Any market, on any Midnight, can use this gate as its enterGate. The subgate's permissions apply to all of them.
 /// @dev A side can be made open at deployment, letting any account enter on that side (forever).
-/// @dev roleSetter permanently registers adapter factories. The gate checks that the caller was deployed by a registered factory.
+/// @dev The credit-side roleSetter of the subgate permanently registers adapter factories. The gate checks that the caller was deployed by a registered factory.
 /// @dev An adapter created for a fake vault can admit any account because the fake vault controls the share balance check, but the adapter cannot sell credit it does not hold.
 /// @dev Registered adapter factories are trusted to always return true to isCreated on adapters they deployed, and their adapters must behave correctly. Otherwise, in-kind redemptions can be blocked even when admitEnabled is set to true.
 contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
     address public immutable subGate;
-    /// @dev Immutable to preserve registered vaults' IKR guarantee. When false, markets using this gate won't be usable in vaults that need IKR (enterGateFactory != 0).
+    /// @dev Immutable so that adapters in markets of this gate keep in-kind redemptions. When false, adapters with an enterGateFactory cannot enter these markets.
     bool public immutable admitEnabled;
     bool public immutable creditOpen;
     bool public immutable debtOpen;
@@ -24,6 +24,7 @@ contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
     address public transient admitted;
 
     constructor(address _subGate, bool _admitEnabled, bool _creditOpen, bool _debtOpen) {
+        // To avoid a misleading state.
         require(!_creditOpen || _admitEnabled, AdmitDisabledWithCreditOpen());
         subGate = _subGate;
         admitEnabled = _admitEnabled;
@@ -43,7 +44,7 @@ contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
     }
 
     /// @dev Transiently allow an account to increase credit in any market using this gate.
-    /// @dev The caller must be debt-free, check the user holds its vault's shares, and clear admission in its own sale's buyer callback before token transfers.
+    /// @dev The caller must only sell credit it holds (no debt after the operation), check the user holds its vault's shares, and clear admission in its own sale's buyer callback before token transfers.
     function admit(address user, address adapterFactory) external {
         require(admitEnabled, AdmitDisabled());
         require(

@@ -15,10 +15,10 @@ import {HashLib} from "../../../../lib/midnight/src/ratifiers/libraries/HashLib.
 import {IVaultV2} from "../../../interfaces/IVaultV2.sol";
 import {IMidnightAdapter} from "../interfaces/IMidnightAdapter.sol";
 
-/// @dev See comments in lib/midnight/src/ratifiers/PriceRatifierV1.sol. The difference is that roots are ratified by the parent vault's allocators and sentinels instead of the maker's authorized addresses.
+/// @dev See comments in lib/midnight/src/ratifiers/PriceRatifierV1.sol. The difference is that roots are set by the parent vault's allocators and sentinels instead of the maker's authorized addresses, and that Midnight is read from the maker.
 /// @dev Allocators of the adapter's parent vault can ratify or unratify roots; sentinels can only unratify.
-/// @dev Allocators and sentinels can authorize other addresses through the adapter's Midnight instance to act on their behalf. This is not present in PriceRatifierV1.
-/// @dev Approved roots remain ratified after an allocator is removed, until explicitly unratified.
+/// @dev Allocators and sentinels can authorize other addresses on the maker's Midnight instance to act on their behalf.
+/// @dev Ratified roots remain ratified after an allocator is removed, until explicitly unratified.
 /// @dev Nothing is checked on the maker and on Midnight.
 contract MidnightAdapterPriceRatifierV1 is IMidnightAdapterPriceRatifierV1 {
     mapping(address maker => mapping(bytes32 root => Ratification)) public ratification;

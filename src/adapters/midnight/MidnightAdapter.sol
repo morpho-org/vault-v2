@@ -31,14 +31,17 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 ///
 /// ROLES
 /// @dev The adapter must have the allocator role in its parent vault to buy.
-/// @dev The adapter must have the allocator or sentinel role to sell (except through forceDeallocate), to call forceRemove and to self-fund buys.
+/// @dev The adapter must have the allocator or sentinel role to sell (except through forceDeallocate) and to call forceRemove on a market with stored net credit.
 /// @dev This adapter must not be used as the vault's liquidity adapter: allocate only accepts self-reported changes, so deposits would revert.
 /// @dev Sub-ratifiers define which offers are authorized.
 /// @dev A sentinel can revoke pending adapter changes, decrease maxTtm and maxMarkets, and unset forceSellable.
 /// @dev A sentinel can increase an offer group's consumed amount (including canceling the group), remove but not add sub-ratifiers, and withdraw assets from a market to the vault through deallocate.
 ///
 /// BUYING
-/// @dev Buy offers must set callbackData to abi.encode(adapter, data, boundContract) to select where the liquidity will be deallocated, to abi.encode(address(0), "", boundContract) to pull the liquidity from the vault's idle funds, or to abi.encode(address(this), abi.encode(fundingMarket), boundContract) to withdraw from a different Midnight market on the adapter.
+/// @dev The callback data of every buy must be either:
+/// - abi.encode(adapter, data, boundContract) to select where the liquidity will be deallocated; or
+/// - abi.encode(address(0), "", boundContract) to pull the liquidity from the vault's idle funds; or
+/// - abi.encode(address(this), abi.encode(fundingMarket), boundContract) to withdraw from a different Midnight market on the adapter.
 /// @dev onBuy ignores boundContract.
 /// @dev Sub-ratifiers can constrain the funding source of maker buys if needed.
 /// @dev Buys on markets with many collaterals may revert due to having to open many slots for the allocations.
@@ -49,7 +52,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev A non-forceSellable shortfall reduces remaining interest proportionally across markets by decreasing their rates until the shortfall is covered, so the adapter's amortized value decreases only by the received assets.
 /// @dev Shortfall absorption can increase the amortized value of the sold market and of other markets. This can create additional shortfall to absorb in future sales. Thus splitting takes of adapter sell offers in markets that could absorb a shortfall can consume more shortfallAllowance than not splitting.
 /// @dev ForceSellable sales do not reduce rates; they realize shortfalls as instant losses.
-/// @dev A sale with a shortfall reverts while another market has a sale in progress, since that market's stored net credit is stale.
+/// @dev A non-forceSellable sale with a shortfall reverts while another market has a sale in progress, since that market's stored net credit can be stale.
 /// @dev Bad debt that is visible in onSell is applied before the shortfall.
 /// @dev This includes bad debt realized during the sale (e.g. in the buyer callback), which then overvalues the market by at most the shortfall right after the sale, and by zero at maturity.
 ///
@@ -67,9 +70,8 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev If minNetBuyRate < maxNetSellRate, allocators can lose / steal the future interest by buying high, selling low but above the amortized value (without any shortfall allowance).
 ///
 /// CAPS
-/// @dev Midnight positions fill caps with their stored net credit, not their discounted book value.
-/// @dev When enabled, relative caps compare this face value with recorded total assets, which use book value for Midnight positions.
 /// @dev Relative caps are relative to the vault's firstTotalAssets (see VaultV2).
+/// @dev For each position, its net credit counts toward caps, but only its amortized value counts toward the vault's total assets.
 /// @dev When trading between adapters of the same vault, caps can be transiently exceeded and make the trade revert.
 ///
 /// DURATION CAPS
@@ -82,7 +84,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev A duration of 0 can effectively always be used, through adapterId, since it means capping all Midnight markets.
 ///
 /// ENTER GATE
-/// @dev When configured with an enter gate factory, the adapter can temporarily allow buyers to increase their credit in its registered gates by calling `admit`, and it clears that admission from its own buyer callback, before Midnight transfers the loan token.
+/// @dev During forceDeallocate, the adapter can admit the taker in the market's enter gate, and it clears that admission from its own buyer callback, before Midnight transfers the loan token.
 /// @dev With enterGateFactory set, the adapter can only enter gated markets whose gate was created by enterGateFactory and either has creditOpen set to true, or has admission enabled and lists the adapter's factory in admitterFactory.
 /// @dev enterGateFactory must either be address(0), in which case the adapter accepts all enter gates, or IKRCompatibleEnterGateFactory, in which case the adapter may only enter gated markets that allow in-kind redemptions.
 ///
@@ -142,12 +144,12 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     /// @dev Net credit last reported to the vault's caps.
     mapping(bytes32 marketId => MarketData) public marketData;
 
-    /// @dev Starts at zero. Only limits entering new markets, so marketIds.length can exceed it after a decrease. Fillable with dust takes.
+    /// @dev Only limits entering new markets, so marketIds.length can exceed it after a decrease. Fillable with dust takes.
     uint256 public maxMarkets;
     uint128 public maxTtm;
     /// @dev Minimum net rate implied by a maker or taker buy, relative to the paid assets (WAD-scaled, per second).
     uint128 public minNetBuyRate;
-    /// @dev Maximum rate implied by a maker or taker sale, relative to the received assets (WAD-scaled, per second).
+    /// @dev Maximum net rate implied by a maker or taker sale, relative to the received assets (WAD-scaled, per second).
     /// @dev Sale proceeds are measured after settlement fees, so taker sales at price 1 can fail this check.
     /// @dev Superseded by minNetForceSellPrice for forceSellable markets.
     uint128 public maxNetSellRate;
@@ -444,9 +446,9 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /// @dev Called by anyone through forceDeallocate. The adapter sells `assets` units of credit of the given market to the given taker for `assets` plus the settlement fee, paid by the sender.
     /// @dev The sender might not get the price they expected if the settlement fee or the continuous fee was just changed. A smart-contract can be used to perform atomic price checks.
+    /// @dev If the market's enter gate comes from enterGateFactory and creditOpen is false, the adapter temporarily admits the taker in it during this sale.
     /// @dev Called by an allocator or sentinel through deallocate: withdraws `assets` from the given market (`abi.encode(market)`) to the vault.
     /// @dev Called by this adapter through the vault from a sell callback, a self-funded buy callback, or forceRemove: `data` is already ABI-encoded `(bytes32[] ids, int256 change)`.
-    /// @dev If the market's enter gate comes from enterGateFactory and creditOpen is false, the adapter admits the taker in it during the sale.
     /// @dev Returns the market's ids and the change in the adapter's net credit in this market.
     function deallocate(bytes calldata data, uint256 assets, bytes4 selector, address sender)
         external
