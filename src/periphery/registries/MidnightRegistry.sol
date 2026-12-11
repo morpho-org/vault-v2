@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Morpho Association
-pragma solidity 0.8.37;
+pragma solidity 0.8.28;
 
 import {IMidnightAdapterFactory} from "../../adapters/midnight/interfaces/IMidnightAdapterFactory.sol";
 import {IMidnightRegistry} from "./interfaces/IMidnightRegistry.sol";
