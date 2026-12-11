@@ -75,9 +75,6 @@ jobs:
             sudo mv solc "/usr/local/bin/solc-$version"
           done
 
-      - name: Apply munging
-        run: make -C lib/metamorpho/certora/v1.0 munged
-
       - name: Verify ${{ matrix.conf }} specification
         run: certoraRun "certora/confs/$CONF.conf"
         env:

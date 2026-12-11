@@ -1,14 +1,14 @@
 {
   "lib/forge-std": {
-    "rev": "0844d7e1fc5e60d77b68e469bff60265f236c398"
+    "rev": "f3dae6e6ee381f25eb6a246f7da9b85c91a68219"
   },
   "lib/metamorpho": {
-    "rev": "a9935316fdaf4e2d197c9285da8e0397bfa66418"
+    "rev": "4669ba372a395456b9a17c95256b8c0f1a9a4b2a"
   },
   "lib/midnight": {
-    "rev": "4e2570e51171d09228645b2d5bdf84ef24b1720b"
+    "rev": "ed04d92a448657d799d809b71c8ae076e38403b5"
   },
   "lib/morpho-blue": {
-    "rev": "d73c0b02eb1f3ed878857b3930034d4fcf263955"
+    "rev": "eea7831dcf8523fb49a88a37c7a9319996d08067"
   }
 }
