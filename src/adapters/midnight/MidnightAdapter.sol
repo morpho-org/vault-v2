@@ -530,6 +530,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
         require(offer.callback == address(this), IncorrectCallbackAddress());
         // For buy offers, Midnight enforces receiverIfMakerIsSeller == address(0).
         require(offer.buy || offer.receiverIfMakerIsSeller == address(this), IncorrectReceiver());
+        require(offer.buy || offer.reduceOnly, SellNotReduceOnly());
 
         (address subRatifier, bytes memory subRatifierData) = abi.decode(ratifierData, (address, bytes));
         require(isSubRatifier[subRatifier], SubRatifierNotSet());
