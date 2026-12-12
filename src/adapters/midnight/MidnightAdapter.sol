@@ -48,7 +48,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev Takers can call buyerAssetsBound to cap their take by the assets that the funding source can provide. It forwards the call to boundContract, or returns type(uint256).max if boundContract is address(0).
 ///
 /// SELLING
-/// @dev A sale has a shortfall when the proceeds are less than the amortized value of the sold net credit.
+/// @dev A sale has a shortfall when the proceeds are less than the decrease in the market's amortized value.
 /// @dev A non-forceSellable shortfall reduces remaining interest proportionally across markets by decreasing their rates until the shortfall is covered, so the adapter's amortized value decreases only by the received assets.
 /// @dev Shortfall absorption can increase the amortized value of the sold market and of other markets. This can create additional shortfall to absorb in future sales. Thus splitting takes of adapter sell offers in markets that could absorb a shortfall can consume more shortfallAllowance than not splitting.
 /// @dev ForceSellable sales do not reduce rates; they realize shortfalls as instant losses.
