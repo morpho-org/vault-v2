@@ -905,7 +905,6 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
     /// @dev Takers receive the amount to take per offer from the routing layer. But the routing layer is asynchronous/offchain, and might not be up to date on the chain's latest state. To counter this, takers can query atomically this function to cap their take.
     /// @dev Forwards the call to the bound contract encoded as the third argument of data, with this adapter as buyer.
     /// @dev Returns type(uint256).max if the bound contract is address(0).
-    /// @dev Reverts if data is not well formed.
     function buyerAssetsBound(bytes32 id, Market memory market, address, bytes calldata data)
         external
         view
