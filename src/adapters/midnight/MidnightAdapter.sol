@@ -298,6 +298,7 @@ contract MidnightAdapter is IMidnightAdapterStaticTyping {
 
     /// @dev When submitting setForceSellable, it's recommended to put the cap of at least one of the market's ids (e.g. the caps of the id of a broken collateral) to zero, to avoid buys in the market before it becomes force sellable or after unsetForceSellable.
     /// @dev It is also recommended to set minNetForceSellPrice before setForceSellable becomes executable: anyone can then execute it, and minNetForceSellPrice is 0 until set.
+    /// @dev To ensure forced sells only add liquidity to the vault when desired, do not make sell offers below the amortized price and use the take function.
     function setForceSellable(bytes32 marketId) external {
         timelocked();
         marketData[marketId].forceSellable = true;
