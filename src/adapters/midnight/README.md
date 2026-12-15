@@ -137,6 +137,10 @@ This disables buys and permits sales that realize losses immediately, without re
 These sales use the curator-set `minNetForceSellPrice` instead of `maxNetSellRate` and `shortfallAllowance`.
 This permits sales for fewer assets than the sold net credit after maturity.
 
+Allocators should not make sell offers above the market's amortized rate (`netRate`).
+To sell below amortized value, call the adapter's `take` directly on a buy offer.
+This prevents a depositor from filling the adapter's sell offer and withdrawing the proceeds at the share price from before the loss.
+
 ### Force-removed markets
 
 The curator can permanently remove a market from the adapter through the timelocked `forceRemove` function.
