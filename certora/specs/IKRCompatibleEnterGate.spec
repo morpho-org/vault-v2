@@ -22,6 +22,15 @@ rule admitRevertCondition(env e, address user, address adapterFactory) {
     assert lastReverted <=> !allowed;
 }
 
+// Check that a registered factory stays registered.
+rule admitterFactoryIsPermanent(env e, method f, calldataarg args, address adapterFactory) {
+    require admitterFactory(adapterFactory), "the factory is initially registered";
+
+    f(e, args);
+
+    assert admitterFactory(adapterFactory);
+}
+
 // Check that once creditOpen or (admitEnabled && admitterFactory) holds, no call can make it false.
 rule ikrGateConditionIsPermanent(env e, method f, calldataarg args, address adapterFactory) {
     require creditOpen() || (admitEnabled() && admitterFactory(adapterFactory)), "IKR condition initially holds";
