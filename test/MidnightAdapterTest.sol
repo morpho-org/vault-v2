@@ -1808,7 +1808,7 @@ contract MidnightAdapterTest is Test {
 
     /// @dev Taker sale proceeds are rounded down while the maxNetSellRate bound is rounded up.
     function testDustTakerSaleBlockedByRounding(uint256 workaround) public {
-        workaround = bound(workaround, 0, 2);
+        workaround = bound(workaround, 0, 3);
         Offer memory initial = buy(30 days, 1e18, discountTick);
         bytes32 marketId = _marketId(initial.market);
         Offer memory buyOffer = makeExternalOffer(initial.market, true, 2e18, discountTick);
@@ -1823,13 +1823,21 @@ contract MidnightAdapterTest is Test {
         vm.prank(signerAllocator);
         adapter.take(buyOffer, "", 1, "");
 
+        assertEq(adapter.marketIdsLength(), 1, "market removed");
         if (workaround == 0) {
+            // make
             sellUnits(initial.market, 1, discountTick);
         } else if (workaround == 1) {
+            // withdraw post maturity
             vm.prank(taker);
             midnight.repay(initial.market, 1, taker, address(0), "");
             withdrawToVault(initial.market, 1);
+        } else if (workaround == 2) {
+            // force deallocate
+            deal(address(loanToken), address(this), 1);
+            forceDeallocate(initial.market, 1);
         } else {
+            // force sell
             setForceSellable(marketId);
             vm.prank(signerAllocator);
             adapter.take(buyOffer, "", 1, "");
