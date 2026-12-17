@@ -1806,6 +1806,37 @@ contract MidnightAdapterTest is Test {
         assertEq(adapter.marketData(_marketId(initial.market)).netCredit, 0.75e18);
     }
 
+    /// @dev Taker sale proceeds are rounded down while the maxNetSellRate bound is rounded up.
+    function testDustTakerSaleBlockedByRounding(uint256 workaround) public {
+        workaround = bound(workaround, 0, 2);
+        Offer memory initial = buy(30 days, 1e18, discountTick);
+        bytes32 marketId = _marketId(initial.market);
+        Offer memory buyOffer = makeExternalOffer(initial.market, true, 2e18, discountTick);
+        uint256 netCredit = adapter.marketData(marketId).netCredit;
+        assertEq(adapter.maxNetSellRate(), type(uint64).max, "permissive max net sell rate");
+
+        deal(address(loanToken), taker, 2e18);
+        sellUnits(initial.market, netCredit - 1, MAX_TICK);
+        assertEq(adapter.marketData(marketId).netCredit, 1, "dust");
+
+        vm.expectRevert(IMidnightAdapterBase.NetSellRateTooHigh.selector);
+        vm.prank(signerAllocator);
+        adapter.take(buyOffer, "", 1, "");
+
+        if (workaround == 0) {
+            sellUnits(initial.market, 1, discountTick);
+        } else if (workaround == 1) {
+            vm.prank(taker);
+            midnight.repay(initial.market, 1, taker, address(0), "");
+            withdrawToVault(initial.market, 1);
+        } else {
+            setForceSellable(marketId);
+            vm.prank(signerAllocator);
+            adapter.take(buyOffer, "", 1, "");
+        }
+        assertEq(adapter.marketIdsLength(), 0, "market removed");
+    }
+
     /// @dev maxNetSellRate = 0 requires sale proceeds to cover the sold net credit (face value).
     function testMaxNetSellRateZeroWithContinuousFee() public {
         midnight.setDefaultContinuousFee(address(loanToken), MAX_CONTINUOUS_FEE);
