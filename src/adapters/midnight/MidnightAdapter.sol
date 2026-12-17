@@ -54,7 +54,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// @dev ForceSellable sales do not reduce rates; they realize shortfalls as instant losses.
 /// @dev In forceSellable markets, allocators should call take directly instead of making sell offers below the amortized value. Otherwise, a depositor could pin the vault share price and force sell, unlocking withdraw liquidity at the pre-sale share price.
 /// @dev A non-forceSellable sale with a shortfall reverts while another market has a sale in progress, since that market's stored net credit can be stale.
-/// @dev Selling a few units through a take can be made impossible because of rounding and the maxNetSellRate check. To remove a market left with such dust, make a sell offer (maker sale proceeds are rounded up), withdraw after maturity, forceDeallocate, or as a last resort set the market forceSellable.
+/// @dev Selling a few units through a take can be made impossible because of rounding and the maxNetSellRate check. To remove a market left with such dust, either make a sell offer (maker sale proceeds are rounded up), withdraw after maturity, forceDeallocate, or as a last resort set the market forceSellable.
 /// @dev Bad debt that is visible in onSell is applied before the shortfall.
 /// @dev This includes bad debt realized during the sale (e.g. in the buyer callback), which then overvalues the market by at most the shortfall right after the sale, and by zero at maturity.
 ///
