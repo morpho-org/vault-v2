@@ -11,7 +11,8 @@ import {IIKRCompatibleEnterGate} from "./interfaces/IIKRCompatibleEnterGate.sol"
 /// @dev A side can be made open at deployment, letting any account enter on that side (forever).
 /// @dev The credit-side roleSetter of the subgate permanently registers adapter factories. The gate checks that the caller was deployed by a registered factory.
 /// @dev An adapter created for a fake vault can admit any account because the fake vault controls the share balance check, but the adapter cannot sell credit it does not hold.
-/// @dev Registered adapter factories are trusted to always return true to isCreated on adapters they deployed, and their adapters must behave correctly. Otherwise, in-kind redemptions can be blocked even when admitEnabled is set to true.
+/// @dev Registered adapter factories must always return true to isCreated on adapters they deployed, and their adapters must behave correctly. Otherwise, non-whitelisted accounts can bypass the subgate, or in-kind redemptions can be blocked even when admitEnabled is true.
+/// @dev Adapters deployed by registered factories must not, directly or indirectly, authorize on any Midnight any other account that can call admit on this gate.
 contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
     address public immutable subGate;
     /// @dev Immutable so that adapters in markets of this gate keep in-kind redemptions. When false, adapters with an enterGateFactory cannot enter these markets.
@@ -44,7 +45,8 @@ contract IKRCompatibleEnterGate is IIKRCompatibleEnterGate {
     }
 
     /// @dev Transiently allow an account to increase credit in any market using this gate.
-    /// @dev The caller must only sell credit it holds (no debt after the operation), check the user holds its vault's shares, and clear admission in its own sale's buyer callback before token transfers.
+    /// @dev The caller must check that user holds shares of its vault, and sell only credit it holds to user.
+    /// @dev Between admit and unadmit, only this sale may run, and the caller must call unadmit in the buyer callback before token transfers.
     function admit(address user, address adapterFactory) external {
         require(admitEnabled, AdmitDisabled());
         require(

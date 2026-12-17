@@ -88,7 +88,7 @@ import {IEnterGateFactory} from "./gates/interfaces/IEnterGateFactory.sol";
 /// ENTER GATE
 /// @dev During forceDeallocate, the adapter can admit the taker in the market's enter gate, and it clears that admission from its own buyer callback, before Midnight transfers the loan token.
 /// @dev With enterGateFactory set, the adapter can only enter gated markets whose gate was created by enterGateFactory and either has creditOpen set to true, or has admission enabled and lists the adapter's factory in admitterFactory.
-/// @dev enterGateFactory must either be address(0), in which case the adapter accepts all enter gates, or IKRCompatibleEnterGateFactory, in which case the adapter may only enter gated markets that allow in-kind redemptions.
+/// @dev enterGateFactory must either be address(0), in which case the adapter accepts all enter gates, or IKRCompatibleEnterGateFactory, in which case the adapter when deployed by MidnightAdapterFactory may only enter gated markets that allow in-kind redemptions.
 ///
 /// TIMELOCKS
 /// @dev Before adding the adapter to the vault, its timelocks must be properly set and no unsafe actions may be pending.

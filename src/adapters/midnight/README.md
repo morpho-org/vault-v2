@@ -30,7 +30,7 @@ When `enterGateFactory` is `IKRCompatibleEnterGateFactory`, the adapter can only
 If `admitEnabled` (fixed at deployment) is set to true and the adapter factory is in the gate's `admitterFactory` mapping, the adapter can then temporarily allow the shareholder to receive credit during `forceDeallocate`, even if the subgate would reject them, effectively ensuring that IKR can be done.
 With `admitEnabled = false`, adapters with `enterGateFactory` set cannot enter markets that use this gate.
 `IKRCompatibleEnterGate` uses an arbitrary separate contract, called the subgate, to check who can normally receive credit.
-Registered adapter factories are trusted to always return true to `isCreated` on adapters they deployed, and their adapters must behave correctly. Otherwise, in-kind redemptions can be blocked even when the gate's `admitEnabled` is set to true.
+Registered adapter factories must always return true to `isCreated` on adapters they deployed, and their adapters must behave correctly. Otherwise, non-whitelisted accounts can bypass the gate, or in-kind redemptions can be blocked even when the gate's `admitEnabled` is set to true.
 
 ### Timelocked settings
 
